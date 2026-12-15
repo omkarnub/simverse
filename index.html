@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#ffffff" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%23162b22%27/%3E%3Ctext x=%2732%27 y=%2744%27 text-anchor=%27middle%27 font-family=%27Georgia,serif%27 font-style=%27italic%27 font-size=%2736%27 fill=%27%23f5efe2%27%3ES%3C/text%3E%3C/svg%3E" />
+  <title>SimVerse — Virtual Mechanical Lab Classroom</title>
+  <meta name="description" content="Walk in. Pick an experiment. Run it. An interactive 3D engineering mechanics classroom." />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="preconnect" href="https://frictions.vercel.app" />
+  <link rel="preconnect" href="https://restitution-sim.vercel.app" />
+  <link rel="preconnect" href="https://law-of-polygon-forces.vercel.app" />
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+
+  <!-- Fancy Editorial Serif (Playfair Display) for Headings + Clean Inter for Subtitles + Caveat for Handwriting -->
+  <link
+    href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600;700&family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500;1,600&display=swap"
+    rel="stylesheet"
+  />
+
+  <link rel="stylesheet" href="./css/style.css" />
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/",
+        "gsap": "https://cdn.jsdelivr.net/npm/gsap@3.12.5/index.js",
+        "gsap/ScrollTrigger": "https://cdn.jsdelivr.net/npm/gsap@3.12.5/ScrollTrigger.js",
+        "lenis": "https://cdn.jsdelivr.net/npm/lenis@1.1.13/dist/lenis.mjs"
+      }
+    }
+  </script>
+</head>
+<body class="is-locked">
+  <!-- Full-viewport 3D Classroom WebGL Stage -->
+  <canvas id="lab-canvas" aria-label="Interactive 3D Mechanical Lab Classroom"></canvas>
+
+  <!-- Smooth Full-Restart Transition Veil for Hidden ULTRA Mode Switch -->
+  <div id="ultra-veil" class="ultra-veil" aria-hidden="true">
+    <div class="ultra-veil__label" id="ultra-veil-label">REBUILDING CLASSROOM · ULTRA REALISM</div>
+  </div>
+
+  <!-- 1:1 Replica of Framer Animation-loader (SVXObxb6u + Counter) -->
+  <div id="framer-loader" class="fl-root" role="status" aria-live="polite" aria-label="Loading Classroom">
+    <div class="fl-container-wrap" id="fl-wrap">
+      <div class="fl-container-mask" id="fl-mask">
+        <div class="fl-content-container">
+          <div class="fl-top-block">
+            <p class="fl-brand" id="fl-brand" aria-label="SimVerse"></p>
+          </div>
+          <div class="fl-middle">
+            <div class="fl-bar-mask" id="fl-bar-mask">
+              <div class="fl-bar-line"></div>
+            </div>
+          </div>
+          <div class="fl-counter-wrapper">
+            <div class="fl-counter">
+              <span class="fl-counter-num" id="fl-counter-num">0</span><span class="fl-counter-pct">%</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Minimal Text-Only Top Navigation (Zero Black Cards) -->
+  <header class="hud-top" id="hud-top" aria-label="Classroom Navigation">
+    <button type="button" class="hud-brand" id="hud-brand" aria-label="Scroll to classroom entrance">
+      <span>SimVerse®</span>
+      <span class="ultra-pip" id="ultra-pip" aria-hidden="true"></span>
+    </button>
+
+    <nav class="hud-links" aria-label="Quick Actions">
+      <button type="button" class="hud-text-btn" id="jump-index-btn" data-jump="0.22">INDEX FILE</button>
+      <span class="hud-sep" aria-hidden="true">/</span>
+      <button type="button" class="hud-text-btn" id="lighting-toggle" aria-label="Switch lighting mode">
+        <span id="lighting-label">MORNING</span>
+      </button>
+    </nav>
+  </header>
+
+  <!-- Pure Borderless Editorial Entrance Title (Fancy Playfair Display + Normal Inter Subtitle) -->
+  <section class="hero-intro" id="hero-intro" aria-label="SimVerse Introduction">
+    <div class="hero-intro__kicker">ENGINEERING MECHANICS · LAB 204</div>
+    <h1 class="hero-intro__title">SimVerse</h1>
+    <p class="hero-intro__tagline">Walk in. Pick an experiment. Run it.</p>
+    <div class="hero-intro__hint">Scroll down the aisle to open the lab register</div>
+  </section>
+
+  <!-- Pure Text-Only Index Book Controls (including Interactive Pencil Scribble Toggle) -->
+  <aside class="index-cue" id="index-cue" aria-hidden="true">
+    <div class="index-cue__kicker">TEACHER’S DESK · LAB REGISTER</div>
+    <p class="index-cue__text" id="index-cue-text">Click any handwritten project to visit its bench, or pick up the pencil to scribble notes.</p>
+    <div class="index-cue__actions">
+      <button type="button" class="index-cue__btn" id="pencil-toggle-btn">✎ Pick up pencil</button>
+      <button type="button" class="index-cue__btn index-cue__btn--muted" id="pencil-clear-btn" hidden>Clear scribbles</button>
+    </div>
+  </aside>
+
+  <!-- Pure Text-Only Editorial Station Readout (Bottom-Right Negative Space, Zero Cards) -->
+  <aside class="station-text" id="station-text" aria-live="polite" aria-hidden="true">
+    <div class="station-text__meta">
+      <span class="station-text__index" id="st-index">01</span>
+      <span class="station-text__subject" id="st-subject">ENGINEERING MECHANICS</span>
+    </div>
+    <h2 class="station-text__title" id="st-title">Coefficient of Friction</h2>
+    <p class="station-text__group" id="st-group">Team Friction</p>
+    <p class="station-text__desc" id="st-desc"></p>
+    <div class="station-text__actions">
+      <button type="button" class="station-text__cta" id="st-cta">
+        <span id="st-cta-label">Open simulation</span>
+        <span aria-hidden="true">↗</span>
+      </button>
+            <button type="button" class="station-text__back" id="st-back-index">← Index file</button>
+    </div>
+  </aside>
+
+  <!-- Minimal Bottom Chapter Indicator -->
+  <footer class="hud-bottom" id="hud-bottom" aria-label="Chapter Progress">
+    <div class="hud-chapter-readout" id="hud-chapter">01 · ENTRANCE</div>
+    <nav class="hud-dots" id="hud-dots" aria-label="Classroom Chapters">
+      <button type="button" class="hud-dot-btn is-active" data-jump="0.00" aria-label="Entrance"></button>
+      <button type="button" class="hud-dot-btn" data-jump="0.22" aria-label="Lab Index Book"></button>
+      <button type="button" class="hud-dot-btn" data-jump="0.39" aria-label="01 Friction"></button>
+      <button type="button" class="hud-dot-btn" data-jump="0.55" aria-label="02 Restitution"></button>
+      <button type="button" class="hud-dot-btn" data-jump="0.71" aria-label="03 Polygon of Forces"></button>
+      <button type="button" class="hud-dot-btn" data-jump="0.86" aria-label="04 Open Slot"></button>
+      <button type="button" class="hud-dot-btn" data-jump="0.99" aria-label="Chalkboard Overview"></button>
+    </nav>
+    <div class="hud-progress-num" id="hud-progress-pill">00%</div>
+  </footer>
+
+  <!-- Circular Iris Wipe Overlay -->
+  <div id="iris-wipe" class="iris-wipe" aria-hidden="true"></div>
+
+  <!-- Full-Screen Live Simulation Iframe Viewer -->
+  <div id="sim-viewer" class="sim-viewer" role="dialog" aria-modal="true" aria-hidden="true" aria-label="Live Simulation Viewer">
+    <div class="sim-viewer__topbar">
+      <div class="sim-viewer__accent-line" id="sv-accent-line"></div>
+      <button type="button" class="sim-viewer__back" id="sv-back-btn">
+        <span aria-hidden="true">←</span>
+        <span>Back to classroom</span>
+      </button>
+      <div class="sim-viewer__info">
+        <span class="sim-viewer__title" id="sv-title">Simulation</span>
+        <span class="sim-viewer__group" id="sv-group">Team</span>
+      </div>
+      <a class="sim-viewer__ext" id="sv-ext-link" href="#" target="_blank" rel="noopener noreferrer">
+        <span>Open in new tab</span>
+        <span aria-hidden="true">↗</span>
+      </a>
+    </div>
+
+    <div class="sim-viewer__stage">
+      <div class="sim-viewer__loader" id="sv-loader">
+        <div class="sim-viewer__spinner"></div>
+        <span>Loading live simulation…</span>
+      </div>
+      <iframe
+        id="sv-iframe"
+        class="sim-viewer__iframe"
+        title="Interactive Engineering Simulation"
+        allow="fullscreen; clipboard-write"
+      ></iframe>
+      <div class="sim-viewer__fallback" id="sv-fallback" hidden>
+        <p class="sim-viewer__fallback-text">This simulation opens best in its own tab.</p>
+        <a class="sim-viewer__fallback-btn" id="sv-fallback-link" href="#" target="_blank" rel="noopener noreferrer">
+          Open in new tab ↗
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <!-- Open Slot "Submit Your Simulation" Modal -->
+  <div id="submit-modal" class="submit-modal" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="submit-modal-title">
+    <div class="submit-modal__backdrop" id="submit-backdrop"></div>
+    <div class="submit-modal__panel">
+      <div class="submit-modal__head">
+        <div>
+          <div class="submit-modal__kicker">BENCH 04 · OPEN SLOT</div>
+          <h2 id="submit-modal-title" class="submit-modal__title">Submit Your Simulation</h2>
+        </div>
+        <button type="button" class="submit-modal__close" id="submit-close" aria-label="Close modal">✕</button>
+      </div>
+      <form id="submit-form" class="submit-form">
+        <label class="submit-field">
+          <span>Project Title</span>
+          <input type="text" name="project" required placeholder="e.g. Projectile Motion & Drag" />
+        </label>
+        <label class="submit-field">
+          <span>Student Group / Team</span>
+          <input type="text" name="group" required placeholder="e.g. Team Dynamics" />
+        </label>
+        <label class="submit-field">
+          <span>Subject</span>
+          <input type="text" name="subject" required placeholder="e.g. Engineering Mechanics" />
+        </label>
+        <label class="submit-field">
+          <span>Live Simulation URL</span>
+          <input type="url" name="url" required placeholder="https://your-sim.vercel.app" />
+        </label>
+        <button type="submit" class="submit-form__btn">Send for Review →</button>
+      </form>
+    </div>
+  </div>
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <main id="scroll-runway" class="scroll-runway" aria-hidden="true"></main>
+
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>
