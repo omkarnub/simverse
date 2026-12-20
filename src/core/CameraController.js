@@ -1,0 +1,496 @@
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { CAMERA_VIEWS, ROOM, getDeskPosition } from '../config/room.js';
+import { SIMS } from '../config/sims.js';
+
+/**
+ * Top-of-classroom overhead hero crane pose (safely below 3.15m ceiling & 2.97m beams)
+ * used during the preloader reveal before gliding smoothly down to eye level.
+ */
+const CAMERA_INTRO_TOP = {
+  position: [0.0, 2.82, 4.12],
+  target: [0.0, 0.92, -2.65],
+  fov: 48,
+};
+
+const CAMERA_HERO_CENTER = {
+  id: 'heroCenter',
+  position: [0.0, 1.50, 3.75],
+  target: [0.0, 1.24, -3.35],
+  fov: 45,
+};
+
+// Straight top-down framing over the open 3D Lab Register (centered at x=0.02, y=1.148, z=-3.72).
+// +0.045m Z offset (~3.9 deg) reads flat/straight-on while staying safely clear of lookAt gimbal flip.
+const REGISTER_TOP_POS = [0.02, 1.76, -3.675];
+const REGISTER_TOP_TARGET = [0.02, 1.148, -3.72];
+const REGISTER_TOP_FOV = 38.0;
+
+export const REGISTER_HOLD_CENTER_T = 0.37;
+
+/**
+ * Dead-center close-up framing for all 9 classroom tables (Table 01 -> Table 09).
+ * Each apparatus sits right at the center of attention (`target = [dx, deskTopY + 0.095, dz]`).
+ */
+const TABLE_START_T = 0.485;
+const TABLE_STEP_T = 0.05;
+const DESK_TOP_Y = ROOM.deskHeight + 0.008;
+
+export const TABLE_TOUR_STOPS = SIMS.map((sim, idx) => {
+  const [dx, dz] = getDeskPosition(sim.deskRow, sim.deskCol);
+  const t = Number((TABLE_START_T + idx * TABLE_STEP_T).toFixed(3));
+  return {
+    t,
+    sim,
+    pos: [dx + 0.08, DESK_TOP_Y + 0.27, dz + 0.46],
+    target: [dx, DESK_TOP_Y + 0.095, dz],
+    fov: 36.0,
+  };
+});
+
+/**
+ * Discrete Cinema Stops along the 4-Act Classroom Journey.
+ * One scroll gesture (gentle OR strong flick) advances EXACTLY ONE STOP at a slow,
+ * steady, eye-soothing pace and pauses cleanly on every component (Board, Register, each Table, Finale).
+ */
+export const CINEMA_STOPS = [
+  { id: 'hero',       t: 0.00,  pos: [0.00, 1.50,  3.75], target: [0.00, 1.24, -3.35], fov: 45.0, duration: 1.15 },
+  { id: 'aisle',      t: 0.10,  pos: [0.00, 1.54,  1.45], target: [0.00, 1.44, -4.15], fov: 42.5, duration: 1.15 },
+  { id: 'board',      t: 0.20,  pos: [0.00, 1.66, -1.22], target: [0.00, 1.70, -4.74], fov: 40.0, duration: 1.20 },
+  { id: 'register',   t: 0.37,  pos: REGISTER_TOP_POS,    target: REGISTER_TOP_TARGET, fov: REGISTER_TOP_FOV, duration: 1.30 },
+  ...TABLE_TOUR_STOPS.map(({ t, sim, pos, target, fov }) => ({
+    id: sim.id,
+    t,
+    pos,
+    target,
+    fov,
+    duration: 1.12,
+  })),
+  { id: 'finale',     t: 1.00,  pos: [0.00, 1.50,  3.75], target: [0.00, 1.24, -3.35], fov: 45.0, duration: 1.35 },
+];
+
+const STOP_POS_VECS = CINEMA_STOPS.map((s) => new THREE.Vector3(...s.pos));
+const STOP_TARGET_VECS = CINEMA_STOPS.map((s) => new THREE.Vector3(...s.target));
+
+function smootherstep(x) {
+  const t = THREE.MathUtils.clamp(x, 0, 1);
+  return t * t * t * (t * (t * 6 - 15) + 10);
+}
+
+/**
+ * Ultra-controlled, slow & steady cinema camera controller:
+ * - Overhead-to-eye-level intro crane descent
+ * - Discrete chapter-stop navigation: a strong scroll flick NEVER skips multiple tables;
+ *   each gesture glides calmly to the next stop with minimum-jerk quintic easing + brief arrival settle
+ * - Direct click on any experiment in the 3D Register jumps calmly to that table's stop,
+ *   and scrolling / WASD / Arrow keys immediately step smoothly to the next or previous table
+ */
+export class CameraController {
+  constructor(camera, domElement) {
+    this.camera = camera;
+    this.domElement = domElement;
+
+    this.controls = new OrbitControls(camera, domElement);
+    this.controls.enableDamping = true;
+    this.controls.dampingFactor = 0.065;
+    this.controls.maxDistance = 8.2;
+    this.controls.minDistance = 0.7;
+    this.controls.maxPolarAngle = Math.PI * 0.56;
+    this.controls.minPolarAngle = Math.PI * 0.18;
+    this.controls.enabled = false;
+
+    this.activeView = 'entrance';
+    this.isAnimating = false;
+    this.isIntroHold = false;
+    this.animMode = 'smoother';
+    this.animElapsed = 0;
+    this.animDuration = 1.20;
+    this._onAnimComplete = null;
+
+    this.startPos = new THREE.Vector3();
+    this.endPos = new THREE.Vector3();
+    this.startTarget = new THREE.Vector3();
+    this.endTarget = new THREE.Vector3();
+    this.startFov = 45;
+    this.endFov = 45;
+    this.startRailT = 0;
+    this.endRailT = 0;
+    this.syncRailDuringAnim = false;
+
+    this.currentTarget = new THREE.Vector3(...CAMERA_HERO_CENTER.target);
+    this.pointer = { x: 0, y: 0 };
+    this.smoothPointer = { x: 0, y: 0 };
+    this.breathTime = 0;
+
+    // Discrete cinema-stop rail state
+    this.railEnabled = false;
+    this.railLocked = false;
+    this.currentStopIndex = 0;
+    this.isPausedMidway = false;
+    this.pausedPos = new THREE.Vector3();
+    this.pausedTarget = new THREE.Vector3();
+    this.pausedFov = 45;
+    this.onKeyIntercept = null;
+    this.smoothProgress = 0;
+    this.cooldownUntil = 0;
+    this._wheelAccum = 0;
+    this._wheelResetTs = 0;
+    this._touchStartY = null;
+
+    this.prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    this._bindEvents();
+    this.snapToView('entrance');
+  }
+
+  _canStepNow() {
+    if (!this.railEnabled || this.railLocked || this.isAnimating) return false;
+    return performance.now() >= this.cooldownUntil;
+  }
+
+  stepBy(delta) {
+    if (!this._canStepNow()) return;
+    const nextIdx = THREE.MathUtils.clamp(this.currentStopIndex + delta, 0, CINEMA_STOPS.length - 1);
+    if (nextIdx === this.currentStopIndex) return;
+    this.goToStopIndex(nextIdx);
+  }
+
+  goToStopIndex(stopIndex, customDuration = null, onComplete = null) {
+    const idx = THREE.MathUtils.clamp(stopIndex, 0, CINEMA_STOPS.length - 1);
+    const stop = CINEMA_STOPS[idx];
+    this.currentStopIndex = idx;
+
+    this.isIntroHold = false;
+    this.isPausedMidway = false;
+    this.controls.enabled = false;
+
+    this.startPos.copy(this.camera.position);
+    this.endPos.copy(STOP_POS_VECS[idx]);
+    this.startTarget.copy(this.currentTarget);
+    this.endTarget.copy(STOP_TARGET_VECS[idx]);
+    this.startFov = this.camera.fov;
+    this.endFov = stop.fov;
+
+    this.startRailT = this.smoothProgress;
+    this.endRailT = stop.t;
+    this.syncRailDuringAnim = true;
+
+    this.animMode = 'smoother';
+    this.animElapsed = 0;
+    this.animDuration = this.prefersReducedMotion ? 0.01 : (customDuration ?? stop.duration ?? 1.20);
+    this.isAnimating = true;
+    this._onAnimComplete = () => {
+      this.smoothProgress = stop.t;
+      this.railEnabled = true;
+      // Fixed, non-extending 180ms settle window absorbs trailing inertia without ever deadlocking
+      this.cooldownUntil = performance.now() + 180;
+      this._wheelAccum = 0;
+      onComplete?.();
+    };
+  }
+
+  /**
+   * Calm, minimum-jerk flight directly to any stop by its rail progress `t`
+   * (used when clicking an experiment row in the 3D Register or returning to the Register).
+   */
+
+  /**
+   * Immediately halts any active scroll/camera glide right where it is (triggered by Esc).
+   * The next scroll or arrow key resumes smoothly from this exact parked pose.
+   */
+  stopMidway() {
+    if (!this.isAnimating) return false;
+    this.isAnimating = false;
+    this.syncRailDuringAnim = false;
+    this._onAnimComplete = null;
+    this.isPausedMidway = true;
+
+    this.pausedPos.copy(this.camera.position);
+    this.pausedTarget.copy(this.currentTarget);
+    this.pausedFov = this.camera.fov;
+
+    // Snap logical stop index to whichever stop is closest to our current rail progress
+    let bestIdx = this.currentStopIndex;
+    let bestDist = Infinity;
+    CINEMA_STOPS.forEach((s, idx) => {
+      const d = Math.abs(s.t - this.smoothProgress);
+      if (d < bestDist) {
+        bestDist = d;
+        bestIdx = idx;
+      }
+    });
+    this.currentStopIndex = bestIdx;
+    this.railEnabled = true;
+    this.cooldownUntil = 0;
+    this._wheelAccum = 0;
+    this.controls.target.copy(this.currentTarget);
+    return true;
+  }
+
+  flyToRailStop(targetT, duration = 1.50, onComplete = null) {
+    let bestIdx = 0;
+    let bestDist = Infinity;
+    CINEMA_STOPS.forEach((s, idx) => {
+      const d = Math.abs(s.t - targetT);
+      if (d < bestDist) {
+        bestDist = d;
+        bestIdx = idx;
+      }
+    });
+    this.goToStopIndex(bestIdx, duration, onComplete);
+  }
+
+  _bindEvents() {
+    this.onPointerMove = (e) => {
+      this.pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
+      this.pointer.y = (e.clientY / window.innerHeight) * 2 - 1;
+    };
+
+    this.onWheel = (e) => {
+      if (!this.railEnabled || this.railLocked) return;
+      e.preventDefault();
+
+      // Strictly absorb wheel/trackpad events while gliding or during the fixed 180ms arrival settle
+      // (never extend cooldownUntil here, so continuous scrolling can never deadlock)
+      if (!this._canStepNow()) {
+        this._wheelAccum = 0;
+        return;
+      }
+
+      if (e.deltaY === 0) return;
+
+      const now = performance.now();
+      if (now - this._wheelResetTs > 180) {
+        this._wheelAccum = 0;
+      }
+      this._wheelResetTs = now;
+
+      let deltaY = e.deltaY;
+      if (e.deltaMode === 1) deltaY *= 32;
+      else if (e.deltaMode === 2) deltaY *= 400;
+
+      this._wheelAccum += deltaY;
+      // Responsive threshold (16) triggers smoothly on a single gentle scroll while blocking overscroll
+      if (Math.abs(this._wheelAccum) >= 16) {
+        const dir = this._wheelAccum > 0 ? 1 : -1;
+        this._wheelAccum = 0;
+        this.stepBy(dir);
+      }
+    };
+
+    this.onKeyDown = (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const tag = document.activeElement?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+
+      if (this.onKeyIntercept?.(e)) return;
+
+      if (!this.railEnabled || this.railLocked) return;
+
+      const code = e.code;
+      if (code === 'KeyW' || code === 'KeyD' || code === 'ArrowDown' || code === 'ArrowRight' || code === 'PageDown') {
+        e.preventDefault();
+        this.stepBy(1);
+      } else if (code === 'KeyS' || code === 'KeyA' || code === 'ArrowUp' || code === 'ArrowLeft' || code === 'PageUp') {
+        e.preventDefault();
+        this.stepBy(-1);
+      } else if (code === 'Home') {
+        e.preventDefault();
+        if (this._canStepNow()) this.goToStopIndex(0, 1.6);
+      } else if (code === 'End') {
+        e.preventDefault();
+        if (this._canStepNow()) this.goToStopIndex(CINEMA_STOPS.length - 1, 1.6);
+      }
+    };
+
+    this.onTouchStart = (e) => {
+      if (!this.railEnabled || this.railLocked || e.touches.length !== 1) return;
+      this._touchStartY = e.touches[0].clientY;
+    };
+
+    this.onTouchMove = (e) => {
+      if (!this.railEnabled || this.railLocked || e.touches.length !== 1 || this._touchStartY === null) return;
+      const dy = this._touchStartY - e.touches[0].clientY;
+      if (Math.abs(dy) >= 32) {
+        this._touchStartY = null;
+        this.stepBy(dy > 0 ? 1 : -1);
+      }
+    };
+
+    this.onTouchEnd = () => {
+      this._touchStartY = null;
+    };
+
+    window.addEventListener('pointermove', this.onPointerMove, { passive: true });
+    window.addEventListener('wheel', this.onWheel, { passive: false });
+    window.addEventListener('keydown', this.onKeyDown);
+    this.domElement.addEventListener('touchstart', this.onTouchStart, { passive: true });
+    this.domElement.addEventListener('touchmove', this.onTouchMove, { passive: true });
+    this.domElement.addEventListener('touchend', this.onTouchEnd, { passive: true });
+  }
+
+  snapToIntroTop() {
+    this.activeView = CAMERA_HERO_CENTER.id;
+    this.isAnimating = false;
+    this.isIntroHold = true;
+    this.railEnabled = false;
+    this.controls.enabled = false;
+    this.currentStopIndex = 0;
+    this.smoothProgress = 0;
+
+    this.camera.up.set(0, 1, 0);
+    this.camera.position.set(...CAMERA_INTRO_TOP.position);
+    this.currentTarget.set(...CAMERA_INTRO_TOP.target);
+    this.camera.fov = CAMERA_INTRO_TOP.fov;
+    this.camera.updateProjectionMatrix();
+    this.camera.lookAt(this.currentTarget);
+    this.controls.target.copy(this.currentTarget);
+  }
+
+  playIntroDescent(duration = 2.65, onComplete = null) {
+    const view = CAMERA_HERO_CENTER;
+    this.activeView = view.id;
+    this.isIntroHold = false;
+    this.controls.enabled = false;
+    this.syncRailDuringAnim = false;
+    this.currentStopIndex = 0;
+    this.smoothProgress = 0;
+    this._onAnimComplete = () => {
+      this.railEnabled = true;
+      this.cooldownUntil = 0;
+      this._wheelAccum = 0;
+      onComplete?.();
+    };
+
+    this.startPos.copy(this.camera.position);
+    this.endPos.set(...view.position);
+    this.startTarget.copy(this.currentTarget);
+    this.endTarget.set(...view.target);
+    this.startFov = this.camera.fov;
+    this.endFov = view.fov;
+
+    this.animMode = 'cinematicCrane';
+    this.animElapsed = 0;
+    this.animDuration = duration;
+    this.isAnimating = true;
+  }
+
+  setRailLocked(locked) {
+    this.railLocked = Boolean(locked);
+  }
+
+  getRailProgress() {
+    return this.smoothProgress;
+  }
+
+  getCurrentStop() {
+    return CINEMA_STOPS[this.currentStopIndex];
+  }
+
+  snapToView(viewId) {
+    const view = CAMERA_VIEWS[viewId] || CAMERA_VIEWS.entrance;
+    this.activeView = view.id;
+    this.isIntroHold = false;
+    this.camera.up.set(0, 1, 0);
+    this.camera.position.set(...view.position);
+    this.currentTarget.set(...view.target);
+    this.camera.fov = view.fov;
+    this.camera.updateProjectionMatrix();
+    this.camera.lookAt(this.currentTarget);
+    this.controls.target.copy(this.currentTarget);
+    this.controls.enabled = view.id === 'explore';
+    this.isAnimating = false;
+  }
+
+  update(dt) {
+    if (this.isIntroHold) {
+      this.camera.lookAt(this.currentTarget);
+      return;
+    }
+
+    if (this.isAnimating) {
+      this.animElapsed += dt;
+      const t = Math.min(1, this.animElapsed / this.animDuration);
+
+      let ease;
+      if (this.animMode === 'cinematicCrane') {
+        ease = Math.pow(1 - Math.pow(1 - t, 3), 1.35);
+      } else {
+        ease = smootherstep(t);
+      }
+
+      this.camera.position.lerpVectors(this.startPos, this.endPos, ease);
+      this.currentTarget.lerpVectors(this.startTarget, this.endTarget, ease);
+      this.camera.fov = THREE.MathUtils.lerp(this.startFov, this.endFov, ease);
+      this.camera.updateProjectionMatrix();
+      this.camera.up.set(0, 1, 0);
+      this.camera.lookAt(this.currentTarget);
+
+      if (this.syncRailDuringAnim) {
+        this.smoothProgress = THREE.MathUtils.lerp(this.startRailT, this.endRailT, ease);
+      }
+
+      if (t >= 1) {
+        this.isAnimating = false;
+        this.syncRailDuringAnim = false;
+        this.controls.target.copy(this.currentTarget);
+        this.smoothPointer.x = 0;
+        this.smoothPointer.y = 0;
+        this.breathTime = 0;
+        const cb = this._onAnimComplete;
+        this._onAnimComplete = null;
+        cb?.();
+      }
+      return;
+    }
+
+    // Resting peacefully at the current Cinema Stop (or midway Esc-parked pose)
+    const stop = CINEMA_STOPS[this.currentStopIndex];
+    const basePos = this.isPausedMidway ? this.pausedPos : STOP_POS_VECS[this.currentStopIndex];
+    const baseTarget = this.isPausedMidway ? this.pausedTarget : STOP_TARGET_VECS[this.currentStopIndex];
+    const targetFov = this.isPausedMidway ? this.pausedFov : stop.fov;
+
+    const isRegister = stop.id === 'register';
+    const isTable = this.currentStopIndex >= 4 && this.currentStopIndex <= 12;
+
+    const pointerDamp = 1 - Math.exp(-2.6 * dt);
+    this.smoothPointer.x += (this.pointer.x - this.smoothPointer.x) * pointerDamp;
+    this.smoothPointer.y += (this.pointer.y - this.smoothPointer.y) * pointerDamp;
+
+    const parallaxScale = this.prefersReducedMotion || isRegister ? 0 : (isTable ? 0.18 : 0.55);
+    this.breathTime += dt;
+    const breathAmp = this.prefersReducedMotion || isRegister ? 0 : (isTable ? 0.20 : 0.50);
+    const breathY = Math.sin(this.breathTime * 0.45) * 0.005 * breathAmp;
+    const breathX = Math.cos(this.breathTime * 0.30) * 0.003 * breathAmp;
+
+    this.camera.position.set(
+      basePos.x + this.smoothPointer.x * 0.07 * parallaxScale + breathX,
+      basePos.y - this.smoothPointer.y * 0.035 * parallaxScale + breathY,
+      basePos.z
+    );
+
+    this.currentTarget.set(
+      baseTarget.x + this.smoothPointer.x * 0.035 * parallaxScale,
+      baseTarget.y - this.smoothPointer.y * 0.018 * parallaxScale,
+      baseTarget.z
+    );
+
+    if (Math.abs(this.camera.fov - targetFov) > 0.002) {
+      this.camera.fov = targetFov;
+      this.camera.updateProjectionMatrix();
+    }
+
+    this.camera.up.set(0, 1, 0);
+    this.camera.lookAt(this.currentTarget);
+  }
+
+  dispose() {
+    window.removeEventListener('pointermove', this.onPointerMove);
+    window.removeEventListener('wheel', this.onWheel);
+    window.removeEventListener('keydown', this.onKeyDown);
+    this.domElement.removeEventListener('touchstart', this.onTouchStart);
+    this.domElement.removeEventListener('touchmove', this.onTouchMove);
+    this.domElement.removeEventListener('touchend', this.onTouchEnd);
+    this.controls.dispose();
+  }
+}

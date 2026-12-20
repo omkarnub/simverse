@@ -1,0 +1,7 @@
+node_modules/
+dist/
+_backup/
+assets_incoming/
+__pycache__/
+*.zip
+.DS_Store

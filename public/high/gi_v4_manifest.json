@@ -1,0 +1,22 @@
+{
+  "version": 4,
+  "blenderVersion": "5.3.1",
+  "generatedAt": "2026-12-20T17:54:24Z",
+  "samples": 512,
+  "lightmapRes": 4096,
+  "aoRes": 2048,
+  "worldScaleUv0": true,
+  "files": {
+    "classroom_shell_v4.glb": 12696,
+    "lightmap_shell_golden_v4.hdr": 23790770,
+    "lightmap_shell_morning_v4.hdr": 24396319,
+    "ao_shell_v4.png": 2266415,
+    "irradiance_probes_v4.json": 11961,
+    "probe_front_golden_v4.hdr": 293398,
+    "probe_window_golden_v4.hdr": 334708,
+    "probe_back_golden_v4.hdr": 304749,
+    "probe_front_morning_v4.hdr": 296603,
+    "probe_window_morning_v4.hdr": 357832,
+    "probe_back_morning_v4.hdr": 280559
+  }
+}

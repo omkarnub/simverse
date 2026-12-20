@@ -1,0 +1,582 @@
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { installHighModePCSS } from './PCSS.js';
+
+/**
+ * Standard-mode finishing pass (UNTOUCHED — preserves approved Standard mode look).
+ */
+const PhotographicGradeShader = {
+  uniforms: {
+    tDiffuse: { value: null },
+    time: { value: 0 },
+    grainAmount: { value: 0.0 },
+    vignetteDarkness: { value: 0.08 },
+    saturation: { value: 1.14 },
+    contrast: { value: 1.07 },
+    blackLift: { value: -0.008 },
+  },
+  vertexShader: `
+    varying vec2 vUv;
+    void main() {
+      vUv = uv;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }
+  `,
+  fragmentShader: `
+    uniform sampler2D tDiffuse;
+    uniform float time;
+    uniform float grainAmount;
+    uniform float vignetteDarkness;
+    uniform float saturation;
+    uniform float contrast;
+    uniform float blackLift;
+    varying vec2 vUv;
+
+    float hash(vec2 p) {
+      vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+      p3 += dot(p3, p3.yzx + 33.33);
+      return fract((p3.x + p3.y) * p3.z);
+    }
+
+    void main() {
+      vec4 texel = texture2D(tDiffuse, vUv);
+      vec3 col = max(texel.rgb, vec3(0.0));
+      col = max((col - 0.18) * contrast + 0.18 + blackLift, vec3(0.0));
+      float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
+      col = mix(vec3(luma), col, saturation);
+      vec2 uv = (vUv - vec2(0.5)) * 1.06;
+      float vig = clamp(1.0 - dot(uv, uv) * vignetteDarkness, 0.0, 1.0);
+      col *= vig;
+      if (grainAmount > 0.0001) {
+        float n = hash(vUv * 1280.0 + fract(time * 5.7) * 100.0) - 0.5;
+        col += vec3(n * grainAmount);
+      }
+      gl_FragColor = vec4(max(col, vec3(0.0)), texel.a);
+    }
+  `,
+};
+
+/**
+ * High-mode-only restrained camera optics shader (Gate 1):
+ * - Very slight radial chromatic aberration at frame edges (0 at center)
+ * - Faint directional veiling glare only when camera faces the sunlit windows
+ * - Luminance-weighted fine CMOS sensor shot noise (subtle in shadows, clean in highlights)
+ * - Subtle natural lens vignette & optical contrast
+ */
+
+/**
+ * Prevents any single NaN or HalfFloat Infinity pixel (e.g. from NVIDIA D3D11 pow(0,x) or
+ * extreme speculars) from ever entering UnrealBloomPass's blur pyramid and smearing black boxes.
+ */
+const SanitizeHDRShader = {
+  uniforms: {
+    tDiffuse: { value: null },
+  },
+  vertexShader: `
+    varying vec2 vUv;
+    void main() {
+      vUv = uv;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }
+  `,
+  fragmentShader: `
+    uniform sampler2D tDiffuse;
+    varying vec2 vUv;
+    void main() {
+      vec4 texel = texture2D(tDiffuse, vUv);
+      vec3 c = texel.rgb;
+      if (any(isnan(c)) || any(isinf(c))) {
+        c = vec3(0.0);
+      }
+      gl_FragColor = vec4(clamp(c, vec3(0.0), vec3(48.0)), clamp(texel.a, 0.0, 1.0));
+    }
+  `,
+};
+
+const HighPhotographicShader = {
+  uniforms: {
+    tDiffuse: { value: null },
+    time: { value: 0 },
+    caAmount: { value: 0.00012 },
+    veilingGlare: { value: 0.0 },
+    glareColor: { value: new THREE.Color(0xfff1dc) },
+    sensorNoise: { value: 0.0038 },
+    vignetteDarkness: { value: 0.06 },
+    saturation: { value: 1.12 },
+    contrast: { value: 1.08 },
+  },
+  vertexShader: `
+    varying vec2 vUv;
+    void main() {
+      vUv = uv;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }
+  `,
+  fragmentShader: `
+    uniform sampler2D tDiffuse;
+    uniform float time;
+    uniform float caAmount;
+    uniform float veilingGlare;
+    uniform vec3 glareColor;
+    uniform float sensorNoise;
+    uniform float vignetteDarkness;
+    uniform float saturation;
+    uniform float contrast;
+    varying vec2 vUv;
+
+    float hash12(vec2 p) {
+      vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+      p3 += dot(p3, p3.yzx + 33.33);
+      return fract((p3.x + p3.y) * p3.z);
+    }
+
+    void main() {
+      vec2 centered = vUv - vec2(0.5);
+      float r2 = dot(centered, centered);
+
+      vec2 caOffset = centered * (r2 * caAmount * 4.0);
+      vec4 baseTex = texture2D(tDiffuse, vUv);
+      vec3 col;
+      if (caAmount > 0.00001 && r2 > 0.02) {
+        col.r = texture2D(tDiffuse, clamp(vUv + caOffset, 0.0, 1.0)).r;
+        col.g = baseTex.g;
+        col.b = texture2D(tDiffuse, clamp(vUv - caOffset, 0.0, 1.0)).b;
+      } else {
+        col = baseTex.rgb;
+      }
+      col = max(col, vec3(0.0));
+
+      if (veilingGlare > 0.001) {
+        float glareFalloff = exp(-r2 * 2.4);
+        col += glareColor * (veilingGlare * glareFalloff * 0.03);
+      }
+
+      col = max((col - 0.18) * contrast + 0.18, vec3(0.0));
+
+      float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
+      col = mix(vec3(luma), col, saturation);
+
+      // Gate 7: Gentle sunlit warmth in highlights without artificially lifting shadow blacks
+      float hiMask = smoothstep(0.42, 0.90, luma);
+      col += vec3(0.008, 0.003, -0.005) * hiMask;
+      col = max(col, vec3(0.0));
+
+      vec2 vigUv = centered * 1.08;
+      float vig = clamp(1.0 - dot(vigUv, vigUv) * vignetteDarkness, 0.0, 1.0);
+      col *= vig;
+
+      if (sensorNoise > 0.0001) {
+        float n = hash12(gl_FragCoord.xy + fract(time * 7.13) * 256.0) - 0.5;
+        float shadowWeight = mix(1.2, 0.3, clamp(luma, 0.0, 1.0));
+        col += vec3(n * sensorNoise * shadowWeight);
+      }
+
+      gl_FragColor = vec4(max(col, vec3(0.0)), baseTex.a);
+    }
+  `,
+};
+
+function buildClassroomEnvScene() {
+  const envScene = new THREE.Scene();
+  envScene.background = new THREE.Color(0xc8c2b8);
+
+  const wallMat = new THREE.MeshBasicMaterial({ color: 0xd6d0c6, side: THREE.BackSide });
+  const box = new THREE.Mesh(new THREE.BoxGeometry(10, 4, 10), wallMat);
+  envScene.add(box);
+
+  const floorPlane = new THREE.Mesh(
+    new THREE.PlaneGeometry(10, 10),
+    new THREE.MeshBasicMaterial({ color: 0x9b744b })
+  );
+  floorPlane.rotation.x = -Math.PI / 2;
+  floorPlane.position.y = -1.98;
+  envScene.add(floorPlane);
+
+  const windowMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(4.2, 4.0, 3.6) });
+  [-2.6, 0.0, 2.6].forEach((wz) => {
+    const winPanel = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 2.2), windowMat);
+    winPanel.rotation.y = Math.PI / 2;
+    winPanel.position.set(-4.95, 0.25, wz);
+    envScene.add(winPanel);
+  });
+
+  const tubeMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.8, 2.9, 3.0) });
+  [-1.8, 1.8].forEach((tx) => {
+    [-2.0, 1.6].forEach((tz) => {
+      const strip = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.28), tubeMat);
+      strip.rotation.x = Math.PI / 2;
+      strip.position.set(tx, 1.96, tz);
+      envScene.add(strip);
+    });
+  });
+
+  const corridorPanel = new THREE.Mesh(
+    new THREE.PlaneGeometry(7.0, 0.75),
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(1.3, 1.4, 1.55) })
+  );
+  corridorPanel.rotation.y = -Math.PI / 2;
+  corridorPanel.position.set(4.95, 1.2, 0);
+  envScene.add(corridorPanel);
+
+  return envScene;
+}
+
+export class Engine {
+  constructor(canvas, qualityConfig) {
+    // Patch SHADOWMAP_TYPE_PCF for High-mode PCSS ONLY (Standard PCFSoftShadowMap is 100% untouched)
+    installHighModePCSS();
+
+    this.canvas = canvas;
+    this.quality = qualityConfig;
+
+    this.renderer = new THREE.WebGLRenderer({
+      canvas,
+      antialias: qualityConfig.antialias,
+      powerPreference: 'high-performance',
+    });
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.toneMapping = THREE.AgXToneMapping;
+    this.renderer.toneMappingExposure = 1.06;
+    this.renderer.shadowMap.enabled = qualityConfig.shadows;
+    this.renderer.shadowMap.type = qualityConfig.pcssShadows
+      ? THREE.PCFShadowMap
+      : THREE.PCFSoftShadowMap;
+
+    this.scene = new THREE.Scene();
+    this.camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 80);
+
+    this.pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.pmrem.compileEquirectangularShader();
+    const envScene = buildClassroomEnvScene();
+    this.defaultEnvRT = this.pmrem.fromScene(envScene, 0.04);
+    this.customEnvRT = null;
+    this.scene.environment = this.defaultEnvRT.texture;
+    this.scene.environmentIntensity = qualityConfig.envIntensity;
+
+    // -------------------------------------------------------------------------
+    // Standard-mode EffectComposer (UNTOUCHED pipeline for approved Standard look)
+    // -------------------------------------------------------------------------
+    this.composer = new EffectComposer(this.renderer);
+    this.renderPass = new RenderPass(this.scene, this.camera);
+    this.bloomPass = new UnrealBloomPass(
+      new THREE.Vector2(window.innerWidth, window.innerHeight),
+      0.28,
+      0.64,
+      1.28
+    );
+    this.bloomPass.enabled = !!qualityConfig.bloom;
+
+    this.gradePass = new ShaderPass(PhotographicGradeShader);
+    this.gradePass.enabled = !!qualityConfig.bloom;
+    this.outputPass = new OutputPass();
+
+    this.composer.addPass(this.renderPass);
+    this.composer.addPass(this.bloomPass);
+    this.composer.addPass(this.gradePass);
+    this.composer.addPass(this.outputPass);
+
+    // -------------------------------------------------------------------------
+    // High-mode dedicated EffectComposer (lazy-built only when High is active)
+    // Uses HalfFloat 4x MSAA + SMAA (zero TAA/Bokeh viewport-clipping bugs!)
+    // -------------------------------------------------------------------------
+    this.highComposer = null;
+    this.highRenderPass = null;
+    this.highGtaoPass = null;
+    this.highBloomPass = null;
+    this.highGradePass = null;
+    this.highSmaaPass = null;
+    this.highOutputPass = null;
+
+    // High-mode EV100 physical camera auto-exposure state
+    this.baseEV100 = 7.85;
+    this.currentEV100 = 7.85;
+    this.sunDirection = new THREE.Vector3(-0.92, 0.25, 0.28).normalize();
+    this._viewDir = new THREE.Vector3();
+    this._windowWallDir = new THREE.Vector3(-1.0, 0.12, 0.0).normalize();
+    this.emaFrameMs = 16.0;
+    this.lastSceneCalls = 0;
+    this.lastSceneTriangles = 0;
+
+    if (qualityConfig.id === 'high') {
+      this._ensureHighPipeline();
+    }
+
+    this.applySize();
+
+    this.onContextLost = (e) => {
+      e.preventDefault();
+    };
+    this.canvas.addEventListener('webglcontextlost', this.onContextLost);
+  }
+
+  _ensureHighPipeline() {
+    if (this.highComposer) return;
+
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    const maxSamples = Math.min(
+      this.quality.msaaSamples || 4,
+      this.renderer.capabilities.maxSamples || 0
+    );
+
+    // Let EffectComposer own its HalfFloat render targets with exact CSS size -> zero double-DPR bug!
+    this.renderer.setPixelRatio(dpr);
+    this.renderer.setSize(w, h, false);
+
+    this.highComposer = new EffectComposer(this.renderer);
+    this.highComposer.renderTarget1.samples = maxSamples;
+    this.highComposer.renderTarget2.samples = maxSamples;
+
+    // 1. Clean MSAA 4x Scene RenderPass (zero viewport/scissor/resolve corruption)
+    this.highRenderPass = new RenderPass(this.scene, this.camera);
+    const origHighRender = this.highRenderPass.render.bind(this.highRenderPass);
+    this.highRenderPass.render = (renderer, writeBuffer, readBuffer, deltaTime, maskActive) => {
+      origHighRender(renderer, writeBuffer, readBuffer, deltaTime, maskActive);
+      this.lastSceneCalls = renderer.info.render.calls;
+      this.lastSceneTriangles = renderer.info.render.triangles;
+    };
+
+    // 2. Upgraded GTAO with tuned Poisson-Disk Denoise respecting thin chair legs & desk frames
+    this.highGtaoPass = new GTAOPass(this.scene, this.camera, Math.floor(w * dpr), Math.floor(h * dpr));
+    this.highGtaoPass.output = GTAOPass.OUTPUT.Default;
+    this.highGtaoPass.updateGtaoMaterial({
+      radius: 0.24,
+      distanceExponent: 2.2,
+      thickness: 0.42,
+      scale: 1.0,
+      samples: 16,
+    });
+    this.highGtaoPass.updatePdMaterial({
+      lumaPhi: 8.0,
+      depthPhi: 2.0,
+      normalPhi: 3.0,
+      radius: 6,
+      radiusExponent: 1.5,
+      rings: 2,
+      samples: 12,
+    });
+    this.highGtaoPass.blendIntensity = 0.28;
+    this.highGtaoPass.enabled = !!this.quality.ao;
+
+    // 3. Restrained highlight-only Bloom (only genuine overexposed windows/tubes)
+    this.highBloomPass = new UnrealBloomPass(
+      new THREE.Vector2(Math.floor(w * dpr), Math.floor(h * dpr)),
+      0.08,
+      0.44,
+      2.15
+    );
+    this.highBloomPass.enabled = !!this.quality.bloom;
+
+    // 4. Restrained photographic optics (edge CA, window veiling glare, fine CMOS noise)
+    this.highGradePass = new ShaderPass(HighPhotographicShader);
+    this.highGradePass.enabled = !!this.quality.lensEffects;
+
+    // 5. SMAA post-process edge AA on top of 4x MSAA (zero motion ghosting)
+    this.highSmaaPass = new SMAAPass(Math.floor(w * dpr), Math.floor(h * dpr));
+    this.highSmaaPass.enabled = !!this.quality.smaa;
+
+    // 6. AgX tone mapping + sRGB conversion
+    this.highOutputPass = new OutputPass();
+
+    this.highSanitizePass = new ShaderPass(SanitizeHDRShader);
+    this.highComposer.addPass(this.highRenderPass);
+    this.highComposer.addPass(this.highGtaoPass);
+    this.highComposer.addPass(this.highSanitizePass);
+    this.highComposer.addPass(this.highBloomPass);
+    this.highComposer.addPass(this.highGradePass);
+    this.highComposer.addPass(this.highSmaaPass);
+    this.highComposer.addPass(this.highOutputPass);
+  }
+
+  resetTemporalAccumulation() {}
+
+  setSunLight(light) {
+    if (!light) return;
+    this.sunDirection.copy(light.position).sub(light.target.position).normalize();
+  }
+
+  setBaseEV100(ev100, isMorning = false) {
+    this.baseEV100 = ev100;
+    this.currentEV100 = ev100;
+    if (this.highGradePass) {
+      this.highGradePass.uniforms.glareColor.value.setHex(isMorning ? 0xeef5ff : 0xffe8c8);
+    }
+  }
+
+  setVolumetricParams(_colorHex, _density, _scatteringG) {}
+
+  setCustomEnvironment(hdrEquirectTex) {
+    if (!hdrEquirectTex) {
+      this.scene.environment = this.defaultEnvRT.texture;
+      return;
+    }
+    const nextRT = this.pmrem.fromEquirectangular(hdrEquirectTex);
+    if (this.customEnvRT) this.customEnvRT.dispose();
+    this.customEnvRT = nextRT;
+    this.scene.environment = this.customEnvRT.texture;
+  }
+
+  setBloomParams(strength, radius, threshold) {
+    if (this.quality.id === 'high') {
+      if (this.highBloomPass) {
+        this.highBloomPass.strength = strength;
+        this.highBloomPass.radius = radius;
+        this.highBloomPass.threshold = threshold;
+      }
+      return;
+    }
+    if (!this.bloomPass) return;
+    this.bloomPass.strength = strength;
+    this.bloomPass.radius = radius;
+    this.bloomPass.threshold = threshold;
+  }
+
+  updateOptics(_focusDistance, dt, elapsed) {
+    if (this.quality.id !== 'high') return;
+
+    this.emaFrameMs = this.emaFrameMs * 0.92 + dt * 1000.0 * 0.08;
+
+    // Physical EV100 eye-adaptation / auto-exposure
+    if (this.quality.autoExposure) {
+      this.camera.getWorldDirection(this._viewDir);
+      const windowDot = Math.max(0, this._viewDir.dot(this._windowWallDir));
+      const shadeDot = Math.max(0, -this._viewDir.x);
+      const sunDot = Math.max(0, this._viewDir.dot(this.sunDirection));
+
+      const targetEV =
+        this.baseEV100 +
+        Math.pow(windowDot, 1.4) * 0.55 +
+        Math.pow(sunDot, 3.0) * 0.16 -
+        Math.pow(1.0 - shadeDot, 2.0) * 0.22;
+
+      const adaptTau = targetEV > this.currentEV100 ? 0.35 : 0.7;
+      const alpha = 1.0 - Math.exp(-dt / adaptTau);
+      this.currentEV100 += (targetEV - this.currentEV100) * alpha;
+
+      const exposure = Math.pow(2.0, 7.85 - this.currentEV100) * 0.96;
+      this.renderer.toneMappingExposure = THREE.MathUtils.clamp(exposure, 0.68, 1.2);
+
+      if (this.highGradePass) {
+        this.highGradePass.uniforms.veilingGlare.value =
+          Math.pow(windowDot, 2.2) * 0.5 + Math.pow(sunDot, 4.0) * 0.4;
+      }
+    }
+
+    if (this.highGradePass?.enabled) {
+      this.highGradePass.uniforms.time.value = elapsed;
+    }
+  }
+
+  applyQuality(qualityConfig) {
+    const prevPcss = !!this.quality.pcssShadows;
+    this.quality = qualityConfig;
+
+    this.renderer.shadowMap.enabled = qualityConfig.shadows;
+    const nextShadowType = qualityConfig.pcssShadows
+      ? THREE.PCFShadowMap
+      : THREE.PCFSoftShadowMap;
+    if (this.renderer.shadowMap.type !== nextShadowType || prevPcss !== !!qualityConfig.pcssShadows) {
+      this.renderer.shadowMap.type = nextShadowType;
+      this.scene.traverse((obj) => {
+        if (obj.isMesh && obj.material) {
+          if (Array.isArray(obj.material)) {
+            obj.material.forEach((m) => (m.needsUpdate = true));
+          } else {
+            obj.material.needsUpdate = true;
+          }
+        }
+      });
+    }
+    this.renderer.shadowMap.needsUpdate = true;
+    this.scene.environmentIntensity = qualityConfig.envIntensity;
+
+    if (qualityConfig.id === 'high') {
+      this._ensureHighPipeline();
+      if (this.highGtaoPass) this.highGtaoPass.enabled = !!qualityConfig.ao;
+      if (this.highBloomPass) this.highBloomPass.enabled = !!qualityConfig.bloom;
+      if (this.highGradePass) this.highGradePass.enabled = !!qualityConfig.lensEffects;
+      if (this.highSmaaPass) this.highSmaaPass.enabled = !!qualityConfig.smaa;
+    } else {
+      if (this.bloomPass) this.bloomPass.enabled = !!qualityConfig.bloom;
+      if (this.gradePass) this.gradePass.enabled = !!qualityConfig.bloom;
+      this.scene.environment = this.defaultEnvRT.texture;
+    }
+    this.applySize();
+  }
+
+  applySize() {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+
+    if (this.quality.id === 'high' && this.highComposer) {
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      this.renderer.setPixelRatio(dpr);
+      this.renderer.setSize(w, h, false);
+      this.highComposer.setPixelRatio(dpr);
+      this.highComposer.setSize(w, h);
+    } else {
+      const dpr = Math.min(window.devicePixelRatio || 1, this.quality.maxDpr);
+      this.renderer.setPixelRatio(dpr);
+      this.renderer.setSize(w, h, false);
+      this.composer.setPixelRatio(dpr);
+      this.composer.setSize(w, h);
+      this.bloomPass.resolution.set(w, h);
+    }
+  }
+
+  render() {
+    if (this.quality.id === 'high' && this.highComposer) {
+      this.highComposer.render();
+    } else if (this.quality.bloom) {
+      this.composer.render();
+    } else {
+      this.renderer.render(this.scene, this.camera);
+    }
+  }
+
+  getRenderStats() {
+    const info = this.renderer.info;
+    const useHighSceneStats = this.quality.id === 'high' && this.highComposer && this.lastSceneCalls > 0;
+    return {
+      quality: this.quality.id,
+      dpr: this.renderer.getPixelRatio(),
+      exposure: Number(this.renderer.toneMappingExposure.toFixed(3)),
+      ev100: Number(this.currentEV100.toFixed(2)),
+      calls: useHighSceneStats ? this.lastSceneCalls : info.render.calls,
+      triangles: useHighSceneStats ? this.lastSceneTriangles : info.render.triangles,
+      geometries: info.memory.geometries,
+      textures: info.memory.textures,
+      emaFrameMs: Number(this.emaFrameMs.toFixed(2)),
+    };
+  }
+
+  dispose() {
+    this.canvas.removeEventListener('webglcontextlost', this.onContextLost);
+    this.highGtaoPass?.dispose?.();
+    this.highComposer?.dispose();
+    this.composer?.dispose();
+    this.defaultEnvRT?.dispose();
+    this.customEnvRT?.dispose();
+    this.pmrem?.dispose();
+    this.scene.traverse((obj) => {
+      if (obj.isMesh) {
+        obj.geometry?.dispose();
+        if (Array.isArray(obj.material)) {
+          obj.material.forEach((m) => m.dispose?.());
+        } else {
+          obj.material?.dispose?.();
+        }
+      }
+    });
+    this.renderer.dispose();
+  }
+}

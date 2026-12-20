@@ -1,26 +1,35 @@
-# SimVerse — Virtual Engineering Mechanics Lab
+# SimVerse — Modular 3D Engineering Mechanics Classroom (Step 1)
 
-A zero-bundler, 100% procedural 3D interactive virtual classroom built with **Three.js**, **GSAP + ScrollTrigger**, and **Lenis** for showcasing interactive Engineering Mechanics simulations.
+A modular Vite + Three.js rebuild of the SimVerse virtual classroom featuring an anime-sunlit realistic classroom aesthetic, 22 Draco-compressed `.glb` models, 3 live graphics modes (**Lite / Standard / High**), and a redirect-first lab registry ready for future embedding.
 
-## Included Lab Stations
-1. **Coefficient of Friction** — `https://frictions.vercel.app`
-2. **Coefficient of Restitution** — `https://restitution-sim.vercel.app`
-3. **Law of Polygon of Forces** (Pushkar · `Mechanics_project`) — `https://law-of-polygon-forces.vercel.app`
-4. **Your Project Here** — Open contribution slot with built-in submission modal
+## Run Locally
 
-## Interactive Features
-- **Back-of-Classroom Entrance** + live chalk writing on the greenboard
-- **Open Lab Index File** with clickable project links and an interactive **3D #2 Wooden Pencil** for live graphite scribbling
-- **Classroom Mini-Interactions**: click the **Wall Clock** to switch Morning / Sunset lighting, click the **Corridor Light Switch** to toggle ceiling fluorescent tubes, and click any **Brass Desk Lamp** in Ultra mode
-- **Hidden Ultra Realism Mode**: press `Shift + U` or triple-click `SimVerse®` for a full-restart high-fidelity render (4K shadows, 2× DPR, clearcoat varnished wood, contact AO, articulated brass desk lamps)
-
-## Deploy to Vercel (Zero Build Step)
-1. Push this folder to a GitHub repository.
-2. Import the repository in [Vercel](https://vercel.com/new).
-3. Leave **Framework Preset** as **Other** and **Build Command** empty (static ES modules).
-4. Click **Deploy** — live in ~10 seconds.
-
-## Local Preview
 ```bash
-npx serve .
+npm install
+npm run dev
 ```
+
+Your browser will open automatically at `http://localhost:5173`.
+
+## Build for Production / Deploy to Vercel
+
+```bash
+npm run build
+```
+
+Push to GitHub and import into Vercel — it detects Vite automatically.
+
+## Controls & Features
+- **Graphics Modes (Top Right):** Switch live between **Lite**, **Standard**, and **High**.
+- **Lighting Toggle (Top Right or click the Wall Clock):** Switch between **Morning** daylight and **Golden Hour** sunset.
+- **Camera Views (Bottom Bar):** Smooth ease-out glides between **Entrance**, **Teacher Desk**, **Lab Counter**, **Chalkboard**, and **Free Explore** (drag to orbit, scroll to zoom, right-drag to pan).
+- **All Labs Drawer (Top Right) & Sunlit Lab Counter Plaques:** Preview each Engineering Mechanics simulation and launch it cleanly (`redirect` mode now, ready to switch to `embed` later in `src/config/sims.js`).
+
+## Folder Structure
+- `public/models/` — All 22 Draco-compressed classroom `.glb` models
+- `public/draco/` — Local Draco decoder (works offline with zero CDN dependency)
+- `src/config/` — `quality.js` (3 graphics modes), `lighting.js` (Morning / Golden Hour), `sims.js` (Lab registry)
+- `src/core/` — `Engine.js`, `ModelLoader.js` (auto-scaling & floor-snap), `Textures.js`, `CameraController.js`
+- `src/room/` — `RoomShell.js`, `WindowsAndSky.js`, `ChalkboardStage.js`, `LightingRig.js`, `ClassroomFurniture.js`
+- `src/labs/` — `LabStations.js` (sunlit window-side counter stations)
+- `src/ui/` — `Hud.js` (minimal HUD, quality switcher, lab preview & directory drawer)

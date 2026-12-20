@@ -1,0 +1,785 @@
+import * as THREE from 'three';
+import { QUALITY_PRESETS, getSavedQuality, saveQuality } from './config/quality.js';
+import { LIGHTING_MODES, DEFAULT_LIGHTING_MODE } from './config/lighting.js';
+import { SIMS } from './config/sims.js';
+
+import { Engine } from './core/Engine.js';
+import { ModelLoader } from './core/ModelLoader.js';
+import { CameraController, CINEMA_STOPS, REGISTER_HOLD_CENTER_T, TABLE_TOUR_STOPS } from './core/CameraController.js';
+import { AmbientAudio } from './core/AmbientAudio.js';
+
+import { buildRoomShell } from './room/RoomShell.js';
+import { HighModeShell } from './room/HighModeShell.js';
+import { IrradianceVolume } from './room/IrradianceVolume.js';
+import { ReflectionProbeManager } from './room/ReflectionProbeManager.js';
+import { HighMaterialsAndDecals } from './room/HighMaterialsAndDecals.js';
+import { HighLivedInProps } from './room/HighLivedInProps.js';
+import { VolumetricSunAndDust } from './room/VolumetricSunAndDust.js';
+import { buildWindowsAndSky } from './room/WindowsAndSky.js';
+import { buildChalkboardStage } from './room/ChalkboardStage.js';
+import { LightingRig } from './room/LightingRig.js';
+import { buildClassroomFurniture } from './room/ClassroomFurniture.js';
+import { buildLabStations } from './labs/LabStations.js';
+import { Preloader } from './ui/Preloader.js';
+
+async function bootstrap() {
+  const canvas = document.getElementById('classroom-canvas');
+  if (!canvas) return;
+
+  const preloader = new Preloader();
+  preloader.startInitial();
+
+  let currentQualityId = getSavedQuality();
+  let currentLightingId = DEFAULT_LIGHTING_MODE;
+
+  const qualityConfig = QUALITY_PRESETS[currentQualityId];
+
+  // 1. Core WebGL Engine, Post-Processing Composer & Camera
+  const engine = new Engine(canvas, qualityConfig);
+  const cameraController = new CameraController(engine.camera, canvas);
+  cameraController.snapToIntroTop();
+  const loader = new ModelLoader(engine.renderer);
+  const ambientAudio = new AmbientAudio();
+
+  // 2. Lighting Rig, Room Shell, High-Mode HDRI Sky, Baked GI/Probes, Wear & Volumetric Sun
+  const lightingRig = new LightingRig(engine.scene, engine, qualityConfig);
+  const roomShell = buildRoomShell(engine.scene);
+  const highModeShell = new HighModeShell(engine.scene, loader, engine);
+  const irradianceVolume = new IrradianceVolume(engine.scene);
+  const reflectionProbes = new ReflectionProbeManager(engine);
+  const highMaterials = new HighMaterialsAndDecals(engine.scene);
+  const highLivedInProps = new HighLivedInProps(engine.scene, loader);
+  const volumetricSun = new VolumetricSunAndDust(engine.scene);
+  const labStations = buildLabStations(engine.scene);
+
+  let windowsAndSky = null;
+  let classroomFurniture = null;
+
+  async function syncHighModeShell(qualityId) {
+    const isHigh = qualityId === 'high';
+    roomShell.applyHighModeLook(isHigh, currentLightingId);
+
+    if (isHigh) {
+      volumetricSun.setActive(true);
+      volumetricSun.applyLighting(currentLightingId, lightingRig.sun.position, lightingRig.sun.target.position);
+      try {
+        await Promise.all([
+          highModeShell.ensureLoaded(currentLightingId),
+          irradianceVolume.ensureLoaded(),
+          reflectionProbes.ensureLoaded(currentLightingId),
+          highLivedInProps.ensureLoaded(),
+          classroomFurniture?.syncHighModels?.(true),
+        ]);
+        if (currentQualityId !== 'high') return;
+
+        highModeShell.setActive(true);
+        highModeShell.applyLighting(currentLightingId);
+        roomShell.setBakedShellActive(highModeShell.hasBakedGi);
+
+        irradianceVolume.setActive(true);
+        irradianceVolume.applyLighting(currentLightingId);
+        irradianceVolume.update(engine.camera.position);
+
+        reflectionProbes.setActive(true);
+        highMaterials.setActive(true);
+        highLivedInProps.setActive(true);
+        reflectionProbes.applyLighting(currentLightingId);
+        reflectionProbes.update(engine.camera.position);
+
+        windowsAndSky?.setHdrSkyActive(highModeShell.hasHdrSky);
+        engine.resetTemporalAccumulation();
+      } catch (err) {
+        console.warn('[SimVerse High] High assets unavailable, falling back cleanly:', err);
+        roomShell.setBakedShellActive(false);
+        highModeShell.setActive(false);
+        irradianceVolume.setActive(false);
+        reflectionProbes.setActive(false);
+        highMaterials.setActive(false);
+        highLivedInProps.setActive(false);
+        windowsAndSky?.setHdrSkyActive(false);
+      }
+    } else {
+      roomShell.setBakedShellActive(false);
+      volumetricSun.setActive(false);
+      highModeShell.setActive(false);
+      irradianceVolume.setActive(false);
+      reflectionProbes.setActive(false);
+      highMaterials.setActive(false);
+      highLivedInProps.setActive(false);
+      classroomFurniture?.syncHighModels?.(false);
+      windowsAndSky?.setHdrSkyActive(false);
+    }
+  }
+
+  async function applyQualitySwitch(nextId) {
+    if (!QUALITY_PRESETS[nextId]) return;
+    currentQualityId = nextId;
+    saveQuality(nextId);
+    const nextCfg = QUALITY_PRESETS[nextId];
+    engine.applyQuality(nextCfg);
+    lightingRig.applyQuality(nextCfg);
+    windowsAndSky?.applyQuality(nextCfg);
+    windowsAndSky?.applyLighting(currentLightingId);
+    classroomFurniture?.applyQuality(nextCfg);
+    await syncHighModeShell(nextId);
+  }
+
+  let isSwitchingLighting = false;
+  function toggleLighting() {
+    if (isSwitchingLighting) return;
+    const nextLightingId = currentLightingId === 'golden' ? 'morning' : 'golden';
+    const nextCfg = LIGHTING_MODES[nextLightingId];
+    isSwitchingLighting = true;
+    setMenuOpen(false);
+    cameraController.setRailLocked(true);
+
+    preloader
+      .playQualityTransition(nextCfg.label, async () => {
+        currentLightingId = nextLightingId;
+        if (currentQualityId === 'high') {
+          await Promise.all([
+            highModeShell.ensureModeAssets(currentLightingId),
+            reflectionProbes.ensureModeProbes(currentLightingId),
+          ]);
+        }
+        lightingRig.applyMode(currentLightingId);
+        windowsAndSky?.applyLighting(currentLightingId);
+        roomShell.applyHighModeLook(currentQualityId === 'high', currentLightingId);
+        highModeShell.applyLighting(currentLightingId);
+        if (currentQualityId === 'high') {
+          irradianceVolume.applyLighting(currentLightingId);
+          irradianceVolume.update(engine.camera.position);
+          reflectionProbes.applyLighting(currentLightingId);
+          reflectionProbes.update(engine.camera.position);
+          volumetricSun.applyLighting(currentLightingId, lightingRig.sun.position, lightingRig.sun.target.position);
+          engine.resetTemporalAccumulation();
+        }
+      })
+      .finally(() => {
+        isSwitchingLighting = false;
+        cameraController.setRailLocked(false);
+      });
+
+    return nextCfg.label;
+  }
+
+  // 3b. Top-Right INDEX Hyperlink & 3-Line Minimal Menu (Graphics, Rate our project, Contributors)
+  const navIndexLink = document.getElementById('nav-index-link');
+  const menuTrigger = document.getElementById('menu-trigger');
+  const topMenu = document.getElementById('top-menu');
+  const menuRateLink = document.getElementById('menu-rate-link');
+  const rateInline = document.getElementById('rate-inline');
+  const rateStars = Array.from(document.querySelectorAll('.rate-star[data-star]'));
+  const rateStatus = document.getElementById('rate-status');
+  const menuContributorsLink = document.getElementById('menu-contributors-link');
+  const creditsOverlay = document.getElementById('credits-overlay');
+  const creditsCloseLink = document.getElementById('credits-close-link');
+
+  let menuOpen = false;
+  const setMenuOpen = (open) => {
+    menuOpen = Boolean(open);
+    menuTrigger?.classList.toggle('is-open', menuOpen);
+    menuTrigger?.setAttribute('aria-expanded', String(menuOpen));
+    topMenu?.classList.toggle('is-open', menuOpen);
+    topMenu?.setAttribute('aria-hidden', String(!menuOpen));
+    if (!menuOpen) {
+      rateInline?.classList.remove('is-open');
+      rateInline?.setAttribute('aria-hidden', 'true');
+    }
+  };
+
+  const setCreditsOpen = (open) => {
+    const isOpen = Boolean(open);
+    creditsOverlay?.classList.toggle('is-open', isOpen);
+    creditsOverlay?.setAttribute('aria-hidden', String(!isOpen));
+    cameraController.setRailLocked(isOpen);
+  };
+
+  navIndexLink?.addEventListener('click', (e) => {
+    e.preventDefault();
+    setMenuOpen(false);
+    setCreditsOpen(false);
+    cameraController.flyToRailStop(REGISTER_HOLD_CENTER_T, 1.85);
+  });
+
+  menuTrigger?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    setMenuOpen(!menuOpen);
+  });
+
+  document.addEventListener('click', (e) => {
+    if (menuOpen && topMenu && !topMenu.contains(e.target) && !menuTrigger?.contains(e.target)) {
+      setMenuOpen(false);
+    }
+  });
+
+  // Keyboard shortcuts (Esc, Register arrows/Enter, Table arrows, 1-9, I) are wired below on cameraController.onKeyIntercept
+
+  // Inline 5-star project rating
+  let savedRating = Number(localStorage.getItem('simverse_rating_v1') || 0);
+  const paintStars = (val) => {
+    rateStars.forEach((btn) => {
+      btn.classList.toggle('is-lit', Number(btn.dataset.star) <= val);
+    });
+    if (rateStatus) {
+      rateStatus.textContent = savedRating > 0 ? `Thanks · ${savedRating}/5` : '';
+    }
+  };
+  paintStars(savedRating);
+
+  menuRateLink?.addEventListener('click', (e) => {
+    e.preventDefault();
+    const next = !rateInline?.classList.contains('is-open');
+    rateInline?.classList.toggle('is-open', next);
+    rateInline?.setAttribute('aria-hidden', String(!next));
+  });
+
+  rateStars.forEach((btn) => {
+    btn.addEventListener('mouseenter', () => paintStars(Number(btn.dataset.star)));
+    btn.addEventListener('mouseleave', () => paintStars(savedRating));
+    btn.addEventListener('click', () => {
+      savedRating = Number(btn.dataset.star);
+      try {
+        localStorage.setItem('simverse_rating_v1', String(savedRating));
+      } catch {}
+      paintStars(savedRating);
+    });
+  });
+
+  menuContributorsLink?.addEventListener('click', (e) => {
+    e.preventDefault();
+    setMenuOpen(false);
+    setCreditsOpen(true);
+  });
+
+  creditsCloseLink?.addEventListener('click', (e) => {
+    e.preventDefault();
+    setCreditsOpen(false);
+  });
+
+  creditsOverlay?.addEventListener('click', (e) => {
+    if (e.target === creditsOverlay) setCreditsOpen(false);
+  });
+
+  // 3. Minimal Text-Only Graphics Switcher (uses Preloader-style transition curtain)
+  const gfxButtons = Array.from(document.querySelectorAll('.gfx-btn[data-quality]'));
+  const syncGfxButtons = () => {
+    gfxButtons.forEach((btn) => {
+      const isActive = btn.dataset.quality === currentQualityId;
+      btn.classList.toggle('is-active', isActive);
+      btn.setAttribute('aria-pressed', String(isActive));
+    });
+  };
+  syncGfxButtons();
+
+  gfxButtons.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const nextId = btn.dataset.quality;
+      if (!nextId || nextId === currentQualityId || !QUALITY_PRESETS[nextId]) return;
+      const label = QUALITY_PRESETS[nextId].label || nextId;
+      setMenuOpen(false);
+      cameraController.setRailLocked(true);
+      preloader
+        .playQualityTransition(label, async () => {
+          await applyQualitySwitch(nextId);
+          syncGfxButtons();
+        })
+        .finally(() => {
+          cameraController.setRailLocked(false);
+        });
+    });
+  });
+
+  // 4. Load ALL Classroom + High-Mode Assets IN PARALLEL
+  let completedSteps = 0;
+  const totalSteps = currentQualityId === 'high' ? 5 : 3;
+  const markStep = () => {
+    completedSteps += 1;
+    preloader.setProgress(Math.round((completedSteps / totalSteps) * 86));
+  };
+
+  const highPreloadTasks =
+    currentQualityId === 'high'
+      ? [
+          highModeShell.ensureLoaded(currentLightingId).then(markStep),
+          Promise.all([irradianceVolume.ensureLoaded(), reflectionProbes.ensureLoaded(currentLightingId)]).then(markStep),
+        ]
+      : [];
+
+  const [winRes, stageRes, furnRes] = await Promise.all([
+    buildWindowsAndSky(engine.scene, loader, qualityConfig).then((r) => {
+      markStep();
+      return r;
+    }),
+    buildChalkboardStage(engine.scene, loader, qualityConfig).then((r) => {
+      markStep();
+      return r;
+    }),
+    buildClassroomFurniture(engine.scene, loader, qualityConfig).then((r) => {
+      markStep();
+      return r;
+    }),
+    ...highPreloadTasks,
+  ]);
+
+  windowsAndSky = winRes;
+  const chalkboardStage = stageRes;
+  const clockHitMesh = chalkboardStage?.userData?.clockHitMesh || null;
+  const chalkboardWriter = chalkboardStage?.userData?.chalkboardWriter || null;
+  const teacherRegister = chalkboardStage?.userData?.teacherRegister || null;
+
+  const caption1 = document.getElementById('caption-1');
+  const caption2 = document.getElementById('caption-2');
+  const caption3 = document.getElementById('caption-3');
+  const caption4 = document.getElementById('caption-4');
+  const captionRestartLink = document.getElementById('caption-restart-link');
+  const railProgressLabel = document.getElementById('rail-progress-label');
+  const railProgressFill = document.getElementById('rail-progress-fill');
+  const stationBar = document.getElementById('station-bar');
+  const stationKicker = document.getElementById('station-kicker');
+  const stationTitle = document.getElementById('station-title');
+  const stationCaption = document.getElementById('station-caption');
+  const stationFormula = document.getElementById('station-formula');
+  const stationLaunchBtn = document.getElementById('station-launch-btn');
+  const stationBackBtn = document.getElementById('station-back-btn');
+
+  let captionRevealed = false;
+  let scrollDrivenCaptions = false;
+  let displayedStationId = null;
+  let lastProgressStopIdx = -1;
+  let lastProgressScale = -1;
+
+  const formatStopLabel = (idx) => {
+    const total = CINEMA_STOPS.length;
+    const num = String(idx + 1).padStart(2, '0');
+    const tot = String(total).padStart(2, '0');
+    const stop = CINEMA_STOPS[idx];
+    if (!stop) return `${num} / ${tot}`;
+    if (stop.id === 'hero') return `${num} / ${tot} · INTRO`;
+    if (stop.id === 'aisle') return `${num} / ${tot} · AISLE`;
+    if (stop.id === 'board') return `${num} / ${tot} · BOARD`;
+    if (stop.id === 'register') return `${num} / ${tot} · REGISTER`;
+    if (stop.id === 'finale') return `${num} / ${tot} · FINALE`;
+    const tableNum = String(idx - 3).padStart(2, '0');
+    return `${num} / ${tot} · TABLE ${tableNum}`;
+  };
+
+  const updateStationBarUI = (sim) => {
+    if (!sim) {
+      if (displayedStationId !== null) {
+        displayedStationId = null;
+        stationBar?.classList.remove('is-visible');
+        stationBar?.setAttribute('aria-hidden', 'true');
+      }
+      return;
+    }
+
+    if (displayedStationId !== sim.id) {
+      displayedStationId = sim.id;
+      if (stationKicker) stationKicker.textContent = `${sim.tableLabel} · ${sim.co} · ${sim.unit}`;
+      if (stationTitle) stationTitle.textContent = sim.title;
+      if (stationCaption) stationCaption.textContent = sim.caption || '';
+      if (stationFormula) stationFormula.textContent = sim.formula;
+      if (stationLaunchBtn) {
+        stationLaunchBtn.dataset.simId = sim.id;
+        stationLaunchBtn.textContent = 'Try now ↗';
+      }
+      stationBar?.classList.add('is-visible');
+      stationBar?.setAttribute('aria-hidden', 'false');
+    }
+  };
+
+  let registerSelectedIndex = -1;
+  const setRegisterSelection = (idx) => {
+    if (idx < 0 || idx >= SIMS.length) {
+      registerSelectedIndex = -1;
+      if (registerSelectedIndex < 0) teacherRegister?.setHoveredSim(null);
+      return;
+    }
+    registerSelectedIndex = idx;
+    teacherRegister?.setHoveredSim(SIMS[idx].id);
+  };
+
+  // Unified jump to any experiment table on the rail — scroll & keys remain immediately usable!
+  const flyToExperimentById = (simId) => {
+    const stop = TABLE_TOUR_STOPS.find((item) => item.sim.id === simId);
+    if (!stop) return;
+    setRegisterSelection(-1);
+    cameraController.flyToRailStop(stop.t, 1.45);
+  };
+
+  // Global & Context-Aware Keyboard Shortcuts:
+  // - Esc: Close overlay/menu -> OR stop midway scroll immediately -> OR exit table/register
+  // - On Register: ↑↓←→ move between the 9 experiment entries, Enter/Space opens the highlighted table
+  // - Anywhere: 1-9 jump directly to Table 01-09, I jumps to INDEX (Register)
+  cameraController.onKeyIntercept = (e) => {
+    const code = e.code;
+
+    if (code === 'Escape') {
+      if (creditsOverlay?.classList.contains('is-open')) {
+        e.preventDefault();
+        setCreditsOpen(false);
+        return true;
+      }
+      if (menuOpen) {
+        e.preventDefault();
+        setMenuOpen(false);
+        return true;
+      }
+      if (cameraController.isAnimating) {
+        e.preventDefault();
+        cameraController.stopMidway();
+        return true;
+      }
+      if (!cameraController.railEnabled || cameraController.railLocked) return false;
+      const idx = cameraController.currentStopIndex;
+      if (idx >= 4 && idx <= 12) {
+        e.preventDefault();
+        setRegisterSelection(-1);
+        cameraController.flyToRailStop(REGISTER_HOLD_CENTER_T, 1.3);
+        return true;
+      }
+      if (idx === 3) {
+        e.preventDefault();
+        setRegisterSelection(-1);
+        cameraController.goToStopIndex(0, 1.4);
+        return true;
+      }
+      return false;
+    }
+
+    if (!cameraController.railEnabled || cameraController.railLocked) return false;
+
+    // Direct 1-9 shortcuts to jump to Table 01-09
+    if (code.startsWith('Digit') && code.length === 6) {
+      const n = Number(code.charAt(5));
+      if (n >= 1 && n <= SIMS.length) {
+        e.preventDefault();
+        setMenuOpen(false);
+        flyToExperimentById(SIMS[n - 1].id);
+        return true;
+      }
+    }
+
+    // Shortcut 'I' -> open 3D Register (INDEX)
+    if (code === 'KeyI') {
+      e.preventDefault();
+      setMenuOpen(false);
+      setRegisterSelection(0);
+      cameraController.flyToRailStop(REGISTER_HOLD_CENTER_T, 1.45);
+      return true;
+    }
+
+    // Register-specific arrow & Enter navigation across all 9 entries (Left Page 0-4, Right Page 5-8)
+    const activeStop = cameraController.getCurrentStop();
+    const isAtRegister =
+      activeStop?.id === 'register' &&
+      !cameraController.isAnimating &&
+      !cameraController.isPausedMidway &&
+      teacherRegister?.openProgress >= 0.72;
+
+    if (isAtRegister) {
+      if (code === 'ArrowDown' || code === 'KeyS') {
+        e.preventDefault();
+        if (registerSelectedIndex < SIMS.length - 1) {
+          setRegisterSelection(registerSelectedIndex < 0 ? 0 : registerSelectedIndex + 1);
+        } else {
+          setRegisterSelection(-1);
+          cameraController.stepBy(1);
+        }
+        return true;
+      }
+      if (code === 'ArrowUp' || code === 'KeyW') {
+        e.preventDefault();
+        if (registerSelectedIndex > 0) {
+          setRegisterSelection(registerSelectedIndex - 1);
+        } else {
+          setRegisterSelection(-1);
+          cameraController.stepBy(-1);
+        }
+        return true;
+      }
+      if (code === 'ArrowRight' || code === 'KeyD') {
+        e.preventDefault();
+        if (registerSelectedIndex < 0) {
+          setRegisterSelection(5);
+        } else if (registerSelectedIndex < 5) {
+          setRegisterSelection(Math.min(SIMS.length - 1, registerSelectedIndex + 5));
+        } else {
+          setRegisterSelection(-1);
+          cameraController.stepBy(1);
+        }
+        return true;
+      }
+      if (code === 'ArrowLeft' || code === 'KeyA') {
+        e.preventDefault();
+        if (registerSelectedIndex >= 5) {
+          setRegisterSelection(registerSelectedIndex - 5);
+        } else {
+          setRegisterSelection(-1);
+          cameraController.stepBy(-1);
+        }
+        return true;
+      }
+      if ((code === 'Enter' || code === 'Space') && registerSelectedIndex >= 0) {
+        e.preventDefault();
+        flyToExperimentById(SIMS[registerSelectedIndex].id);
+        return true;
+      }
+    }
+
+    return false;
+  };
+
+  // Try now link kept empty for now — ready for embedded simulator mount in next phase
+  stationLaunchBtn?.addEventListener('click', (e) => {
+    e.preventDefault();
+  });
+
+  stationBackBtn?.addEventListener('click', (e) => {
+    e.preventDefault();
+    cameraController.flyToRailStop(REGISTER_HOLD_CENTER_T, 1.35);
+  });
+
+  captionRestartLink?.addEventListener('click', (e) => {
+    e.preventDefault();
+    cameraController.goToStopIndex(0, 1.55);
+  });
+
+  const smoothstep = (edge0, edge1, x) => {
+    const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
+    return t * t * (3 - 2 * t);
+  };
+
+  const captionCache = new WeakMap();
+  const applyCaptionState = (el, opacity, yPx) => {
+    if (!el) return;
+    const opStr = opacity.toFixed(3);
+    const yStr = yPx.toFixed(1);
+    const hiddenStr = opacity < 0.05 ? 'true' : 'false';
+    const prev = captionCache.get(el);
+    if (prev && prev.op === opStr && prev.y === yStr && prev.hidden === hiddenStr) return;
+    captionCache.set(el, { op: opStr, y: yStr, hidden: hiddenStr });
+    el.style.opacity = opStr;
+    el.style.transform = `translate3d(0, ${yStr}px, 0)`;
+    if (!prev || prev.hidden !== hiddenStr) {
+      el.setAttribute('aria-hidden', hiddenStr);
+    }
+  };
+  classroomFurniture = furnRes;
+
+  if (currentQualityId === 'high') {
+    await syncHighModeShell('high');
+  }
+
+  // 5. Start Render Loop ONLY after assets finish decoding
+  window.addEventListener('resize', () => engine.applySize());
+  document.addEventListener('visibilitychange', () => ambientAudio.setPaused(document.hidden));
+
+  let lastTs = performance.now();
+  let elapsed = 0;
+
+  function tick(now) {
+    requestAnimationFrame(tick);
+    if (document.hidden) {
+      lastTs = now;
+      return;
+    }
+
+    const dt = Math.min(0.05, (now - lastTs) * 0.001);
+    lastTs = now;
+    elapsed += dt;
+
+    cameraController.update(dt);
+    roomShell.update(dt);
+    chalkboardWriter?.update(dt);
+    windowsAndSky?.update(elapsed);
+    volumetricSun.update(elapsed);
+    labStations.update(elapsed);
+
+    const railProgress = cameraController.getRailProgress();
+
+    // Update subtle bottom-right journey progress cue (zero DOM churn when idle)
+    const stopIdx = cameraController.currentStopIndex;
+    if (stopIdx !== lastProgressStopIdx) {
+      lastProgressStopIdx = stopIdx;
+      if (railProgressLabel) railProgressLabel.textContent = formatStopLabel(stopIdx);
+    }
+    const fillScale = Math.max(1 / CINEMA_STOPS.length, Math.min(1, railProgress || 1 / CINEMA_STOPS.length));
+    if (Math.abs(fillScale - lastProgressScale) >= 0.001) {
+      lastProgressScale = fillScale;
+      if (railProgressFill) railProgressFill.style.transform = `scaleX(${fillScale.toFixed(4)})`;
+    }
+
+    // Drive editorial captions across Act 1 (Hero -> Board) & Act 4 (Back Center Finale)
+    if (captionRevealed) {
+      if (railProgress > 0.002 && !scrollDrivenCaptions) {
+        scrollDrivenCaptions = true;
+        caption1?.classList.remove('is-initial-reveal');
+      }
+
+      if (scrollDrivenCaptions) {
+        const c1Out = smoothstep(0.012, 0.065, railProgress);
+        applyCaptionState(caption1, 1 - c1Out, -c1Out * 28);
+
+        const c2In = smoothstep(0.075, 0.10, railProgress);
+        const c2Out = smoothstep(0.125, 0.15, railProgress);
+        applyCaptionState(caption2, c2In * (1 - c2Out), (1 - c2In) * 22 - c2Out * 24);
+
+        const c3In = smoothstep(0.155, 0.185, railProgress);
+        const c3Out = smoothstep(0.22, 0.255, railProgress);
+        applyCaptionState(caption3, c3In * (1 - c3Out), (1 - c3In) * 22 - c3Out * 24);
+
+        const c4In = smoothstep(0.955, 0.99, railProgress);
+        applyCaptionState(caption4, c4In, (1 - c4In) * 20);
+        caption4?.classList.toggle('is-interactive', c4In > 0.6);
+      }
+    }
+
+    // Drive multi-color chalk handwriting & diagrams immediately on scroll (0.006 -> 0.19)
+    chalkboardWriter?.setScrollProgress(railProgress);
+
+    // Act 2: Open 3D Lab Register (0.255 -> 0.335), hold wide open (0.335 -> 0.405), close smoothly (0.405 -> 0.46)
+    if (teacherRegister) {
+      const openIn = smoothstep(0.255, 0.335, railProgress);
+      const closeOut = 1 - smoothstep(0.405, 0.46, railProgress);
+      const regAmt = openIn * closeOut;
+      teacherRegister.setOpenProgress(regAmt);
+      if (regAmt < 0.72 && registerSelectedIndex !== -1) registerSelectedIndex = -1;
+    }
+
+    // Act 3 (0.465 -> 0.91): Display right-side experiment typography beside the active 3D model
+    let activeStop = null;
+    if (!cameraController.isAnimating && railProgress >= 0.46 && railProgress <= 0.91) {
+      let bestDist = 0.024;
+      for (const stop of TABLE_TOUR_STOPS) {
+        const d = Math.abs(railProgress - stop.t);
+        if (d < bestDist) {
+          bestDist = d;
+          activeStop = stop;
+        }
+      }
+    }
+    updateStationBarUI(activeStop ? activeStop.sim : null);
+
+    if (currentQualityId === 'high') {
+      irradianceVolume.update(engine.camera.position);
+      reflectionProbes.update(engine.camera.position);
+    }
+
+    const focusDist = engine.camera.position.distanceTo(cameraController.currentTarget);
+    engine.updateOptics(focusDist, dt, elapsed);
+    ambientAudio.setGustStrength(windowsAndSky?.getGustStrength?.() ?? 0.15);
+
+    engine.render();
+  }
+
+  requestAnimationFrame(tick);
+
+  // 6. Raycast Direct 3D Lab Register Pages (9 experiments), Wall Clock, & Desk Stations
+  const raycaster = new THREE.Raycaster();
+  const pointerNdc = new THREE.Vector2();
+  const registerMeshes = teacherRegister ? teacherRegister.getInteractiveMeshes() : [];
+  const interactTargets = [
+    ...registerMeshes,
+    ...(clockHitMesh ? [clockHitMesh] : []),
+    ...labStations.interactables.map((entry) => entry.hitMesh),
+  ];
+
+  let pointerDownPos = { x: 0, y: 0 };
+  canvas.addEventListener('pointerdown', (e) => {
+    pointerDownPos = { x: e.clientX, y: e.clientY };
+  });
+
+  canvas.addEventListener('pointerup', (e) => {
+    const dx = e.clientX - pointerDownPos.x;
+    const dy = e.clientY - pointerDownPos.y;
+    if (Math.hypot(dx, dy) > 6) return;
+
+    pointerNdc.x = (e.clientX / window.innerWidth) * 2 - 1;
+    pointerNdc.y = -(e.clientY / window.innerHeight) * 2 + 1;
+    raycaster.setFromCamera(pointerNdc, engine.camera);
+    const hits = raycaster.intersectObjects(interactTargets, false);
+    if (!hits.length) return;
+
+    const firstHit = hits[0];
+    const hitObj = firstHit.object;
+
+    // 1. Click any experiment row on the open 3D Register -> calm flight to its table on the unified rail
+    if (hitObj.userData?.interaction === 'register-page' && teacherRegister) {
+      const clickedSim = teacherRegister.getSimFromHit(firstHit);
+      if (clickedSim) {
+        flyToExperimentById(clickedSim.id);
+      }
+      return;
+    }
+
+    // 2. Click wall clock -> toggle Afternoon <-> Morning
+    if (hitObj.userData?.interaction === 'toggle-lighting') {
+      toggleLighting();
+      return;
+    }
+
+    // 3. Click any classroom table -> calm flight to that table on the unified rail
+    const simId = hitObj.userData?.simId;
+    if (simId) {
+      flyToExperimentById(simId);
+    }
+  });
+
+  let lastHoverRaycastTs = 0;
+  canvas.addEventListener(
+    'pointermove',
+    (e) => {
+      const now = performance.now();
+      if (now - lastHoverRaycastTs < 60) return;
+      lastHoverRaycastTs = now;
+      pointerNdc.x = (e.clientX / window.innerWidth) * 2 - 1;
+      pointerNdc.y = -(e.clientY / window.innerHeight) * 2 + 1;
+      raycaster.setFromCamera(pointerNdc, engine.camera);
+      const hits = raycaster.intersectObjects(interactTargets, false);
+
+      if (hits.length && hits[0].object.userData?.interaction === 'register-page' && teacherRegister) {
+        const hoveredSim = teacherRegister.getSimFromHit(hits[0]);
+        if (hoveredSim) {
+          registerSelectedIndex = SIMS.findIndex((s) => s.id === hoveredSim.id);
+          teacherRegister.setHoveredSim(hoveredSim.id);
+        } else if (registerSelectedIndex < 0) {
+          teacherRegister.setHoveredSim(null);
+        }
+        canvas.style.cursor = hoveredSim ? 'pointer' : 'default';
+        canvas.title = hoveredSim ? `${hoveredSim.tableLabel}: ${hoveredSim.title}` : '';
+        return;
+      }
+
+      teacherRegister?.setHoveredSim(null);
+
+      if (hits.length && hits[0].object.userData?.interaction === 'toggle-lighting') {
+        canvas.style.cursor = 'pointer';
+        canvas.title = currentLightingId === 'golden' ? 'Click clock: Switch to Clear Morning' : 'Click clock: Switch to Golden Afternoon';
+        return;
+      }
+
+      const hoveredId = hits.length ? hits[0].object.userData?.simId : null;
+      canvas.style.cursor = hoveredId ? 'pointer' : 'default';
+      canvas.title = '';
+    },
+    { passive: true }
+  );
+
+  // 7. Reveal Expanded 3D Hero Stage -> Trigger Super-Smooth Top-to-Eye-Level Camera Descent
+  const revealOpeningCaption = () => {
+    if (captionRevealed) return;
+    captionRevealed = true;
+    preloader.playHeroCaptionReveal(caption1);
+  };
+
+  await preloader.finishAndReveal({
+    onExpandAlmostDone: () => {
+      cameraController.playIntroDescent(2.65, revealOpeningCaption);
+      window.setTimeout(revealOpeningCaption, 1080);
+    },
+  });
+}
+
+bootstrap();

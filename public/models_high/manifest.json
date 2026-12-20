@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "updatedAt": "2026-12-20",
+  "notes": "Auto-maintained by scripts/optimize_high_assets.mjs. Map baseline filenames (e.g. 'school-desk.glb') to optimized High-only KTX2/Meshopt files in public/models_high/.",
+  "models": {}
+}
