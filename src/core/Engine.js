@@ -313,10 +313,12 @@ export class Engine {
       canvas,
       antialias: qualityConfig.antialias,
       powerPreference: 'high-performance',
+      stencil: false,
+      preserveDrawingBuffer: false,
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.AgXToneMapping;
-    this.renderer.toneMappingExposure = 1.06;
+    this.renderer.toneMappingExposure = qualityConfig.id === 'lite' ? 1.12 : 1.06;
     this.renderer.shadowMap.enabled = qualityConfig.shadows;
     this.renderer.shadowMap.type = qualityConfig.pcssShadows
       ? THREE.PCFShadowMap
@@ -354,7 +356,7 @@ export class Engine {
     this.bloomPass.enabled = !!qualityConfig.bloom;
 
     this.gradePass = new ShaderPass(PhotographicGradeShader);
-    this.gradePass.enabled = qualityConfig.id === 'lite' || !!qualityConfig.bloom;
+    this.gradePass.enabled = !!qualityConfig.bloom;
     this.outputPass = new OutputPass();
 
     this.composer.addPass(this.renderPass);
@@ -610,7 +612,8 @@ export class Engine {
         this.composer.renderTarget2.dispose();
       }
       if (this.bloomPass) this.bloomPass.enabled = !!qualityConfig.bloom;
-      if (this.gradePass) this.gradePass.enabled = qualityConfig.id === 'lite' || !!qualityConfig.bloom;
+      if (this.gradePass) this.gradePass.enabled = !!qualityConfig.bloom;
+      this.renderer.toneMappingExposure = qualityConfig.id === 'lite' ? 1.12 : 1.06;
       this.scene.environment = this.defaultEnvRT.texture;
     }
     this.applySize();
@@ -628,12 +631,14 @@ export class Engine {
       this.renderer.setSize(w, h, false);
       this.highComposer.setPixelRatio(dpr);
       this.highComposer.setSize(w, h);
-    } else {
-      // Lite: cap total pixels too, so large or weak screens are not overloaded
+    } else if (this.quality.id === 'lite') {
+      // Lite: direct rendering + capped pixel budget for locked 60fps across all phones/GPUs
       let dpr = Math.min(window.devicePixelRatio || 1, this.quality.maxDpr);
-      if (this.quality.id === 'lite') {
-        dpr = Math.min(dpr, Math.sqrt(2400000 / (w * h))) * (this.liteScale || 1);
-      }
+      dpr = Math.min(dpr, Math.sqrt(1250000 / Math.max(1, w * h))) * (this.liteScale || 1);
+      this.renderer.setPixelRatio(dpr);
+      this.renderer.setSize(w, h, false);
+    } else {
+      const dpr = Math.min(window.devicePixelRatio || 1, this.quality.maxDpr);
       this.renderer.setPixelRatio(dpr);
       this.renderer.setSize(w, h, false);
       this.composer.setPixelRatio(dpr);
@@ -642,7 +647,7 @@ export class Engine {
     }
   }
 
-  // Lite only: drop resolution on slow devices (floor 85%), recover when fast
+  // Lite only: proactively protect 60fps on weaker mobile GPUs, recover smoothly when fast
   adaptLite() {
     if (this.quality.id !== 'lite') return;
     const now = performance.now();
@@ -651,15 +656,15 @@ export class Engine {
     if (ms <= 0 || ms > 250) return; // tab switch or loading stall
     this._sum = (this._sum || 0) + ms;
     this._n = (this._n || 0) + 1;
-    if (this._n < 90) return;
+    if (this._n < 60) return;
     const avg = this._sum / this._n;
     this._sum = this._n = 0;
     const scale = this.liteScale || 1;
-    if (avg > 34 && scale > 0.85) {
-      this.liteScale = Math.max(0.85, scale - 0.08);
+    if (avg > 22 && scale > 0.78) {
+      this.liteScale = Math.max(0.78, scale - 0.07);
       this.applySize();
-    } else if (avg < 18 && scale < 1.0) {
-      this.liteScale = Math.min(1.0, scale + 0.08);
+    } else if (avg < 15.5 && scale < 1.0) {
+      this.liteScale = Math.min(1.0, scale + 0.06);
       this.applySize();
     }
   }
@@ -668,7 +673,7 @@ export class Engine {
     this.adaptLite();
     if (this.quality.id === 'high' && this.highComposer) {
       this.highComposer.render();
-    } else if (this.quality.bloom || this.gradePass?.enabled) {
+    } else if (this.quality.bloom) {
       this.composer.render();
     } else {
       this.renderer.render(this.scene, this.camera);
