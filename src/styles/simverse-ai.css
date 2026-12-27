@@ -487,103 +487,6 @@
   50%, 100% { opacity: 0; }
 }
 
-/* ============================================================================
- * 6. GlyphMound Voice Card (Inside Chat Popup)
- * ============================================================================ */
-.svai-gmv-slot {
-  display: none;
-  padding: 0 12px 8px;
-}
-
-.svai-gmv-slot.is-active {
-  display: block;
-  animation: svai-msg-in 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-.svai-gmv-card {
-  position: relative;
-  width: 100%;
-  height: 112px;
-  border-radius: 16px;
-  overflow: hidden;
-  background: rgba(8, 9, 12, 0.72);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
-}
-
-.svai-gmv-top {
-  position: relative;
-  z-index: 2;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 10px 12px 0;
-}
-
-.svai-gmv-transcript {
-  font-size: 12.5px;
-  color: rgba(255, 255, 255, 0.88);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 240px;
-}
-
-.svai-gmv-status {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-  color: rgba(255, 255, 255, 0.68);
-}
-
-.svai-gmv-dot {
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: #ffffff;
-  animation: kokonut-ai-wave 1.1s ease-in-out infinite;
-}
-
-.svai-gmv-canvas {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-}
-
-.svai-gmv-stop {
-  position: absolute;
-  right: 11px;
-  bottom: 12px;
-  z-index: 3;
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
-  border: 1px solid rgba(255, 255, 255, 0.24);
-  background: rgba(255, 255, 255, 0.14);
-  display: grid;
-  place-items: center;
-  cursor: pointer;
-  transition: background 0.15s ease, transform 0.14s ease;
-}
-
-.svai-gmv-stop:hover {
-  background: rgba(255, 255, 255, 0.26);
-}
-
-.svai-gmv-stop:active {
-  transform: scale(0.93);
-}
-
-.svai-gmv-stop-sq {
-  width: 10px;
-  height: 10px;
-  border-radius: 2.5px;
-  background: #ffffff;
-}
-
 /* Quick Chips */
 .svai-chips {
   display: flex;
@@ -615,36 +518,98 @@
   color: #ffffff;
 }
 
-/* Input Bar */
-.svai-input-bar {
+/* ============================================================================
+ * 6. Unified Frosted-Glass Prompt Composer + Inline GlyphMound Voice Morph
+ * ============================================================================ */
+.svai-composer-wrap {
+  padding: 8px 12px 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.10);
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.svai-voice-notice {
+  display: none;
+  margin-bottom: 7px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: rgba(255, 255, 255, 0.86);
+  font-size: 11.5px;
+  line-height: 1.35;
+}
+
+.svai-voice-notice.is-visible {
+  display: block;
+  animation: svai-msg-in 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.svai-composer {
+  position: relative;
+  width: 100%;
+  height: 52px;
+  border-radius: 16px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.06);
+  backdrop-filter: blur(18px) saturate(135%);
+  -webkit-backdrop-filter: blur(18px) saturate(135%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  transition:
+    height 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.22s ease,
+    background 0.22s ease,
+    box-shadow 0.22s ease;
+}
+
+.svai-composer:focus-within:not(.is-listening) {
+  border-color: rgba(255, 255, 255, 0.38);
+  background: rgba(255, 255, 255, 0.09);
+}
+
+.svai-composer.is-listening {
+  height: 114px;
+  border-color: rgba(255, 255, 255, 0.32);
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    0 6px 24px rgba(0, 0, 0, 0.18);
+}
+
+/* Text input layer (active when NOT listening) */
+.svai-composer-text-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
   display: flex;
   align-items: center;
-  gap: 7px;
-  padding: 10px 12px 12px;
-  border-top: 1px solid rgba(255, 255, 255, 0.12);
-  background: rgba(255, 255, 255, 0.03);
+  gap: 6px;
+  padding: 6px 7px 6px 13px;
+  opacity: 1;
+  transform: translateY(0);
+  transition: opacity 0.18s ease, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.svai-composer.is-listening .svai-composer-text-layer {
+  opacity: 0;
+  transform: translateY(-4px);
+  pointer-events: none;
 }
 
 .svai-input {
   flex: 1;
   min-width: 0;
-  padding: 9px 12px;
-  border-radius: 12px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  background: rgba(255, 255, 255, 0.07);
+  height: 36px;
+  padding: 0 4px 0 0;
+  border: none;
+  background: transparent;
   color: #ffffff;
   font-size: 13px;
   outline: none;
-  transition: border-color 0.15s ease, background 0.15s ease;
 }
 
 .svai-input::placeholder {
-  color: rgba(255, 255, 255, 0.48);
-}
-
-.svai-input:focus {
-  border-color: rgba(255, 255, 255, 0.52);
-  background: rgba(255, 255, 255, 0.11);
+  color: rgba(255, 255, 255, 0.50);
 }
 
 .svai-mic-btn,
@@ -658,7 +623,7 @@
   justify-content: center;
   cursor: pointer;
   flex-shrink: 0;
-  transition: transform 0.14s ease, background 0.15s ease, color 0.15s ease;
+  transition: transform 0.14s ease, background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
 }
 
 .svai-mic-btn {
@@ -668,12 +633,12 @@
 
 .svai-mic-btn:hover {
   background: rgba(255, 255, 255, 0.18);
+  border-color: rgba(255, 255, 255, 0.32);
 }
 
-.svai-mic-btn.is-listening {
-  background: #ffffff;
-  color: #09090b;
-  border-color: #ffffff;
+.svai-mic-btn:active,
+.svai-send-btn:active {
+  transform: scale(0.93);
 }
 
 .svai-send-btn {
@@ -689,6 +654,114 @@
 .svai-send-btn:disabled {
   opacity: 0.4;
   cursor: default;
+}
+
+/* Inline voice layer (active inside the SAME glass composer when listening) */
+.svai-composer-voice-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.24s ease 0.06s;
+}
+
+.svai-composer.is-listening .svai-composer-voice-layer {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.svai-voice-top {
+  position: relative;
+  z-index: 3;
+  height: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px 0;
+}
+
+.svai-voice-transcript {
+  flex: 1;
+  min-width: 0;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.92);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.svai-voice-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.svai-voice-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #ffffff;
+  animation: kokonut-ai-wave 1.1s ease-in-out infinite;
+}
+
+/* Strictly below the top transcript row so glyphs NEVER overlap text */
+.svai-voice-stage {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 34px;
+  bottom: 0;
+  z-index: 1;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.svai-gmv-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.svai-voice-stop {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  z-index: 4;
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, transform 0.14s ease;
+}
+
+.svai-voice-stop:hover {
+  background: rgba(255, 255, 255, 0.28);
+  border-color: rgba(255, 255, 255, 0.50);
+}
+
+.svai-voice-stop:active {
+  transform: scale(0.92);
+}
+
+.svai-voice-stop-sq {
+  width: 10px;
+  height: 10px;
+  border-radius: 2.5px;
+  background: #ffffff;
 }
 
 @media (prefers-reduced-motion: reduce) {

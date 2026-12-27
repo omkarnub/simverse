@@ -249,10 +249,12 @@ export default {
     }
 
     let body;
+    let rawLen = 0;
     try {
       const raw = await request.text();
-      if (raw.length > 20000) {
-        return new Response(JSON.stringify({ error: 'Message too large.' }), {
+      rawLen = raw.length;
+      if (rawLen > 3_500_000) {
+        return new Response(JSON.stringify({ error: 'Payload too large.' }), {
           status: 413,
           headers: { ...cors, 'Content-Type': 'application/json' },
         });
@@ -261,6 +263,127 @@ export default {
     } catch {
       return new Response(JSON.stringify({ error: 'Invalid JSON body.' }), {
         status: 400,
+        headers: { ...cors, 'Content-Type': 'application/json' },
+      });
+    }
+
+    const baseModels = env.GEMINI_MODEL
+      ? [env.GEMINI_MODEL, ...DEFAULT_FALLBACK_MODELS.filter((m) => m !== env.GEMINI_MODEL)]
+      : DEFAULT_FALLBACK_MODELS;
+    const models =
+      cachedWorkingModel && baseModels.includes(cachedWorkingModel)
+        ? [cachedWorkingModel, ...baseModels.filter((m) => m !== cachedWorkingModel)]
+        : baseModels;
+
+    // Fast Gemini audio transcription endpoint (universal fallback for Brave / Firefox / blocked Web Speech)
+    if (body && body.mode === 'transcribe') {
+      const audio = body.audio;
+      if (!audio || typeof audio.data !== 'string' || audio.data.length < 32) {
+        return new Response(JSON.stringify({ error: 'No audio provided.' }), {
+          status: 400,
+          headers: { ...cors, 'Content-Type': 'application/json' },
+        });
+      }
+      const cleanMime = String(audio.mimeType || 'audio/webm').split(';')[0].trim().toLowerCase();
+      const allowedMimes = new Set(['audio/webm', 'audio/mp4', 'audio/ogg', 'audio/wav', 'audio/mpeg', 'audio/aac']);
+      const mimeType = allowedMimes.has(cleanMime) ? cleanMime : 'audio/webm';
+
+      let transcript = '';
+      let lastStatus = 502;
+      let lastErr = 'Transcription failed.';
+
+      for (const model of models) {
+        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+        const genConfig = {
+          temperature: 0,
+          maxOutputTokens: 220,
+        };
+        if (model.startsWith('gemini-2.5')) {
+          genConfig.thinkingConfig = { thinkingBudget: 0 };
+        }
+        const payload = {
+          contents: [
+            {
+              role: 'user',
+              parts: [
+                {
+                  text: "Transcribe the spoken audio verbatim in English (Engineering Mechanics / SimVerse virtual classroom context). Return ONLY the plain transcribed text with no quotes, labels, timestamps, or commentary. If the audio is silent or unintelligible, return an empty string.",
+                },
+                {
+                  inline_data: {
+                    mime_type: mimeType,
+                    data: audio.data,
+                  },
+                },
+              ],
+            },
+          ],
+          generationConfig: genConfig,
+        };
+
+        try {
+          let res = await fetchWithTimeout(
+            endpoint,
+            {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'x-goog-api-key': env.GEMINI_API_KEY,
+              },
+              body: JSON.stringify(payload),
+            },
+            UPSTREAM_TIMEOUT_MS
+          );
+          if (res.status === 400 && genConfig.thinkingConfig) {
+            delete payload.generationConfig.thinkingConfig;
+            res = await fetchWithTimeout(
+              endpoint,
+              {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/json',
+                  'x-goog-api-key': env.GEMINI_API_KEY,
+                },
+                body: JSON.stringify(payload),
+              },
+              UPSTREAM_TIMEOUT_MS
+            );
+          }
+          if (res.ok) {
+            const json = await res.json().catch(() => ({}));
+            const parts = json?.candidates?.[0]?.content?.parts || [];
+            transcript = parts
+              .filter((p) => p?.text && !p.thought)
+              .map((p) => p.text)
+              .join(' ')
+              .trim();
+            cachedWorkingModel = model;
+            return new Response(JSON.stringify({ transcript }), {
+              status: 200,
+              headers: { ...cors, 'Content-Type': 'application/json' },
+            });
+          }
+          lastStatus = res.status;
+          lastErr = await res.text().catch(() => `HTTP ${res.status}`);
+          if (![404, 429, 500, 502, 503, 504].includes(res.status)) break;
+        } catch (err) {
+          lastStatus = 504;
+          lastErr = String(err?.message || 'Transcription timeout');
+        }
+      }
+
+      return new Response(
+        JSON.stringify({ error: 'Could not transcribe audio right now.', detail: lastErr.slice(0, 200) }),
+        {
+          status: lastStatus === 429 ? 429 : 502,
+          headers: { ...cors, 'Content-Type': 'application/json' },
+        }
+      );
+    }
+
+    if (rawLen > 20000) {
+      return new Response(JSON.stringify({ error: 'Message too large.' }), {
+        status: 413,
         headers: { ...cors, 'Content-Type': 'application/json' },
       });
     }
@@ -285,14 +408,6 @@ export default {
     const systemText = contextBanner
       ? `${SIMVERSE_SYSTEM_PROMPT}\n\n${contextBanner}`
       : SIMVERSE_SYSTEM_PROMPT;
-
-    const baseModels = env.GEMINI_MODEL
-      ? [env.GEMINI_MODEL, ...DEFAULT_FALLBACK_MODELS.filter((m) => m !== env.GEMINI_MODEL)]
-      : DEFAULT_FALLBACK_MODELS;
-    const models =
-      cachedWorkingModel && baseModels.includes(cachedWorkingModel)
-        ? [cachedWorkingModel, ...baseModels.filter((m) => m !== cachedWorkingModel)]
-        : baseModels;
 
     let upstream = null;
     let lastStatus = 502;
