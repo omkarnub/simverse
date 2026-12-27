@@ -111,12 +111,27 @@ table{width:100%;border-collapse:collapse;font-size:.85rem;font-variant-numeric:
 @media(min-width:960px){.simmain{height:calc(100vh - var(--tb) - env(safe-area-inset-top,0px));min-height:0}}
 .tp{display:grid;grid-template-columns:repeat(3,1fr);gap:3px;padding:3px;background:var(--sub);border-radius:12px}
 .tp .chip{border:0;background:none;border-radius:9px}.tp .chip[aria-pressed=true]{background:var(--tx)}
-.btn.pri,.btn{position:relative;overflow:hidden;min-height:48px}
-.btn:after{content:'';position:absolute;left:50%;top:50%;width:24px;height:24px;margin:-12px;border-radius:50%;background:currentColor;opacity:0;transform:scale(0);transition:transform .6s var(--ease),opacity .3s}
-.btn:hover:after{opacity:.1;transform:scale(20)}
-/* slider, after assets/slider */
+.btn.pri,.btn{position:relative;overflow:hidden;isolation:isolate;min-height:48px}
+.btn:after{content:'';position:absolute;left:var(--ox,50%);top:var(--oy,50%);width:var(--od,240px);height:var(--od,240px);border-radius:50%;background:currentColor;opacity:0;transform:translate(-50%,-50%) scale(0);transition:transform .5s cubic-bezier(.16,1,.3,1),opacity .32s ease;pointer-events:none;z-index:-1}
+.btn:hover:after,.btn:focus-visible:after{opacity:.12;transform:translate(-50%,-50%) scale(1)}
+.btn:active{transform:scale(.98)}
+/* FlowButton (after ASSETS/components/buttons/button_flow.tsx) */
+.flow-btn{position:relative;display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 42px;border-radius:999px;border:1.5px solid var(--tx);background:var(--tx);color:var(--on);font-weight:600;font-size:.94rem;letter-spacing:.01em;cursor:pointer;overflow:hidden;isolation:isolate;transition:border-radius .46s cubic-bezier(.23,1,.32,1),border-color .34s cubic-bezier(.23,1,.32,1),color .34s cubic-bezier(.23,1,.32,1),transform .18s cubic-bezier(.23,1,.32,1);-webkit-tap-highlight-color:transparent}
+.flow-btn:hover,.flow-btn:focus-visible{border-radius:12px;border-color:var(--bd2);color:var(--tx)}
+.flow-btn:active{transform:scale(.96)}
+.flow-btn .flow-circle{position:absolute;top:50%;left:50%;width:24px;height:24px;border-radius:50%;background:var(--sf);transform:translate(-50%,-50%) scale(0);opacity:0;transition:transform .52s cubic-bezier(.19,1,.22,1),opacity .3s ease;z-index:0;pointer-events:none;will-change:transform,opacity}
+.flow-btn:hover .flow-circle,.flow-btn:focus-visible .flow-circle{transform:translate(-50%,-50%) scale(22);opacity:1}
+.flow-btn .flow-text{position:relative;z-index:1;transform:translateX(-6px);transition:transform .44s cubic-bezier(.23,1,.32,1);white-space:nowrap}
+.flow-btn:hover .flow-text,.flow-btn:focus-visible .flow-text{transform:translateX(8px)}
+.flow-btn .flow-arr{position:absolute;width:16px;height:16px;z-index:2;stroke:currentColor;fill:none;stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round;transition:transform .44s cubic-bezier(.34,1.56,.64,1),opacity .3s ease;will-change:transform,opacity}
+.flow-btn .flow-arr-left{left:16px;transform:translateX(-20px);opacity:0}
+.flow-btn .flow-arr-right{right:16px;transform:translateX(0);opacity:1}
+.flow-btn:hover .flow-arr-left,.flow-btn:focus-visible .flow-arr-left{transform:translateX(0);opacity:1}
+.flow-btn:hover .flow-arr-right,.flow-btn:focus-visible .flow-arr-right{transform:translateX(20px);opacity:0}
+/* slider, after assets/slider (10 snap-stop tick marks) */
 #pars{display:grid;gap:var(--s2)}
 .sl{position:relative;height:44px;border-radius:10px;background:var(--sub);overflow:hidden}
+.sl:after{content:'';position:absolute;left:10%;right:10%;bottom:4px;height:4px;pointer-events:none;z-index:0;background:repeating-linear-gradient(90deg,color-mix(in srgb,var(--tx) 22%,transparent) 0 1px,transparent 1px 11.111%)}
 .sl label{position:absolute;inset:0 16px;align-items:center;pointer-events:none;z-index:1;font-weight:500}.sl output{color:var(--tx);font-weight:600}
 .sl input[type=range]{display:block;margin:0;cursor:ew-resize}
 .sl input[type=range]::-webkit-slider-runnable-track{height:44px;border-radius:0;background:linear-gradient(90deg,color-mix(in srgb,var(--tx) 15%,transparent) var(--p),transparent var(--p))}
@@ -145,7 +160,7 @@ table{width:100%;border-collapse:collapse;font-size:.85rem;font-variant-numeric:
  <div class="card hero"><div class="eye">MECH-ST // Structural Mechanics</div>
   <h1>Truss Analysis Simulator</h1>
   <p class="sub">Draw any pin-jointed truss, hang loads on it, and watch every member turn into tension or compression as a stiffness-matrix solver updates live in 2D and 3D.</p>
-  <div class="row"><button class="btn pri" data-go="sim">Start Simulation →</button><button class="btn" id="rt">Read Theory ↓</button></div></div>
+  <div class="row"><button class="flow-btn" data-go="sim"><svg class="flow-arr flow-arr-left" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 5l7 7-7 7"/></svg><span class="flow-text">Start Simulation</span><span class="flow-circle" aria-hidden="true"></span><svg class="flow-arr flow-arr-right" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 5l7 7-7 7"/></svg></button><button class="btn" id="rt">Read Theory ↓</button></div></div>
  <div class="bento">
   <div class="card"><div class="num">01 — OBJECTIVE</div><h2>Aim</h2><p style="color:var(--mu);margin-top:var(--s2)">Find the support reactions and the axial force in every member of a plane truss, classify each member as tension, compression or zero-force, and see how geometry and load change them.</p>
   <h2 style="margin-top:var(--s5)">Objectives</h2>
@@ -637,6 +652,9 @@ $('#lenok').onclick=applyLen;
 {const L=$('#lds');if(L){L.addEventListener('focusin',e=>{if(e.target.dataset.i!=null)push()});
  L.addEventListener('input',e=>{const i=e.target.dataset.i,v=parseFloat(e.target.value);if(i==null||isNaN(v)||!S.loads[i])return;S.loads[i].fy=-v;custom();R=solve();readouts();if(T3.ready)build3();dirty=true;kick()});
  L.addEventListener('click',e=>{const b=e.target.closest('[data-rm]');if(!b)return;push();S.loads.splice(+b.dataset.rm,1);custom();update()})}}
+/* OriginButton radial cover-origin tracking (after ASSETS/components/buttons/button.tsx) */
+document.addEventListener('pointerenter',e=>{const b=e.target.closest&&e.target.closest('.btn');if(!b)return;const r=b.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top,d=Math.ceil(2*Math.max(Math.hypot(x,y),Math.hypot(r.width-x,y),Math.hypot(x,r.height-y),Math.hypot(r.width-x,r.height-y)));b.style.setProperty('--ox',x+'px');b.style.setProperty('--oy',y+'px');b.style.setProperty('--od',d+'px')},true);
+document.addEventListener('pointerdown',e=>{const b=e.target.closest&&e.target.closest('.btn');if(!b)return;const r=b.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top,d=Math.ceil(2*Math.max(Math.hypot(x,y),Math.hypot(r.width-x,y),Math.hypot(x,r.height-y),Math.hypot(r.width-x,r.height-y)));b.style.setProperty('--ox',x+'px');b.style.setProperty('--oy',y+'px');b.style.setProperty('--od',d+'px')},true);
 /* ---- start ---- */
 let th='dark';try{th=localStorage.getItem('theme')||'dark'}catch(e){}document.documentElement.dataset.theme=th;
 buildPars();gen();setTool('sel');update();show('home');

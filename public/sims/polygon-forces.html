@@ -432,6 +432,116 @@ h3 {
 }
 
 /* ==========================================================================
+   PORTED FLOW BUTTON (FROM ASSETS/components/buttons/button_flow.tsx)
+   ========================================================================== */
+
+.flow-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding: 0 42px;
+  border-radius: 999px;
+  border: 1.5px solid var(--fg, #111);
+  background: var(--fg, #111);
+  color: var(--bg, #fff);
+  font-family: var(--font-body, inherit);
+  font-weight: 600;
+  font-size: 0.94rem;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  overflow: hidden;
+  isolation: isolate;
+  transition: border-radius 460ms cubic-bezier(0.23, 1, 0.32, 1), border-color 340ms cubic-bezier(0.23, 1, 0.32, 1), color 340ms cubic-bezier(0.23, 1, 0.32, 1), transform 180ms cubic-bezier(0.23, 1, 0.32, 1);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.flow-btn:hover,
+.flow-btn:focus-visible {
+  border-radius: 12px;
+  border-color: var(--border-strong, var(--fg, #111));
+  color: var(--fg, #111);
+}
+
+.flow-btn:active {
+  transform: scale(0.96);
+}
+
+.flow-btn .flow-circle {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--surface, var(--bg, #fff));
+  transform: translate(-50%, -50%) scale(0);
+  opacity: 0;
+  transition: transform 520ms cubic-bezier(0.19, 1, 0.22, 1), opacity 300ms ease;
+  z-index: 0;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+
+.flow-btn:hover .flow-circle,
+.flow-btn:focus-visible .flow-circle {
+  transform: translate(-50%, -50%) scale(22);
+  opacity: 1;
+}
+
+.flow-btn .flow-text {
+  position: relative;
+  z-index: 1;
+  transform: translateX(-6px);
+  transition: transform 440ms cubic-bezier(0.23, 1, 0.32, 1);
+  white-space: nowrap;
+}
+
+.flow-btn:hover .flow-text,
+.flow-btn:focus-visible .flow-text {
+  transform: translateX(8px);
+}
+
+.flow-btn .flow-arr {
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  z-index: 2;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 2.1;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform 440ms cubic-bezier(0.34, 1.56, 0.64, 1), opacity 300ms ease;
+  will-change: transform, opacity;
+}
+
+.flow-btn .flow-arr-left {
+  left: 16px;
+  transform: translateX(-20px);
+  opacity: 0;
+}
+
+.flow-btn .flow-arr-right {
+  right: 16px;
+  transform: translateX(0);
+  opacity: 1;
+}
+
+.flow-btn:hover .flow-arr-left,
+.flow-btn:focus-visible .flow-arr-left {
+  transform: translateX(0);
+  opacity: 1;
+}
+
+.flow-btn:hover .flow-arr-right,
+.flow-btn:focus-visible .flow-arr-right {
+  transform: translateX(20px);
+  opacity: 0;
+}
+
+/* ==========================================================================
    PORTED INLINE SLIDER (FROM ASSETS/components/slider/slider.tsx)
    ========================================================================== */
 
@@ -4160,7 +4270,12 @@ function createForceTableUI({ root, state, callbacks }) {
             <h1>${EXPERIMENT_CONTENT.title}</h1>
             <p class="hero-subtitle">${EXPERIMENT_CONTENT.subtitle}</p>
             <div class="hero-actions">
-              <button type="button" class="origin-btn is-primary" id="ftBtnStartSim">Start Simulation →</button>
+              <button type="button" class="flow-btn" id="ftBtnStartSim">
+                <svg class="flow-arr flow-arr-left" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 5l7 7-7 7"/></svg>
+                <span class="flow-text">Start Simulation</span>
+                <span class="flow-circle" aria-hidden="true"></span>
+                <svg class="flow-arr flow-arr-right" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 5l7 7-7 7"/></svg>
+              </button>
               <button type="button" class="origin-btn" id="ftBtnReadTheory">Read Theory ↓</button>
             </div>
           </article>
