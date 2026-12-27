@@ -75,7 +75,7 @@ async function bootstrap() {
 
   // 2. Lighting Rig & Room Shell (High-mode systems are lazy-instantiated ONLY when High is active)
   const lightingRig = new LightingRig(engine.scene, engine, qualityConfig);
-  const roomShell = buildRoomShell(engine.scene);
+  const roomShell = buildRoomShell(engine.scene, engine.isMobileLite);
   let highModeShell = null;
   let irradianceVolume = null;
   let reflectionProbes = null;
@@ -913,7 +913,16 @@ async function bootstrap() {
           teacherRegister.leftHighlight,
           teacherRegister.rightHighlight,
         ]
-      : []
+      : [],
+    chalkboardWriter
+      ? [chalkboardWriter.artTexture, chalkboardWriter.revealTexture]
+      : [],
+    () => {
+      if (chalkboardWriter) chalkboardWriter.uniforms.uChalkProgress.value = 0.5;
+    },
+    () => {
+      if (chalkboardWriter) chalkboardWriter.uniforms.uChalkProgress.value = 0.0;
+    }
   );
 
   // Reveal Expanded 3D Hero Stage -> Trigger Super-Smooth Top-to-Eye-Level Camera Descent

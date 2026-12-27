@@ -120,10 +120,36 @@ index a49a855..269d549 100644
        if (Math.abs(this.targetProgress - this.smoothProgress) < 0.00015) {
          this.smoothProgress = this.targetProgress;
 diff --git a/src/core/Engine.js b/src/core/Engine.js
-index 4b2f7ea..215a1ce 100644
+index 4b2f7ea..4e8336d 100644
 --- a/src/core/Engine.js
 +++ b/src/core/Engine.js
-@@ -336,33 +336,16 @@ export class Engine {
+@@ -308,16 +308,23 @@ export class Engine {
+ 
+     this.canvas = canvas;
+     this.quality = qualityConfig;
++    const isCoarseMobile =
++      typeof window !== 'undefined' &&
++      (window.matchMedia?.('(pointer: coarse)').matches || window.innerWidth <= 768);
++    this.isMobileLite = qualityConfig.id === 'lite' && isCoarseMobile;
+ 
+     this.renderer = new THREE.WebGLRenderer({
+       canvas,
+-      antialias: qualityConfig.antialias,
++      // Mobile Lite disables 4x MSAA tile resolve for 3x GPU fill-rate at crisp fixed DPR
++      antialias: this.isMobileLite ? false : qualityConfig.antialias,
+       powerPreference: 'high-performance',
+       stencil: false,
+       preserveDrawingBuffer: false,
+     });
+     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+-    this.renderer.toneMapping = THREE.AgXToneMapping;
++    this.renderer.toneMapping = this.isMobileLite
++      ? THREE.ACESFilmicToneMapping
++      : THREE.AgXToneMapping;
+     this.renderer.toneMappingExposure = qualityConfig.id === 'lite' ? 1.12 : 1.06;
+     this.renderer.shadowMap.enabled = qualityConfig.shadows;
+     this.renderer.shadowMap.type = qualityConfig.pcssShadows
+@@ -336,33 +343,16 @@ export class Engine {
      this.scene.environmentIntensity = qualityConfig.envIntensity;
  
      // -------------------------------------------------------------------------
@@ -167,7 +193,7 @@ index 4b2f7ea..215a1ce 100644
  
      // -------------------------------------------------------------------------
      // High-mode dedicated EffectComposer (lazy-built only when High is active)
-@@ -398,6 +381,32 @@ export class Engine {
+@@ -398,6 +388,32 @@ export class Engine {
      this.canvas.addEventListener('webglcontextlost', this.onContextLost);
    }
  
@@ -200,7 +226,7 @@ index 4b2f7ea..215a1ce 100644
    _ensureHighPipeline() {
      if (this.highComposer) return;
  
-@@ -601,10 +610,9 @@ export class Engine {
+@@ -601,10 +617,9 @@ export class Engine {
        if (this.highBloomPass) this.highBloomPass.enabled = !!qualityConfig.bloom;
        if (this.highGradePass) this.highGradePass.enabled = !!qualityConfig.lensEffects;
        if (this.highSmaaPass) this.highSmaaPass.enabled = !!qualityConfig.smaa;
@@ -214,7 +240,7 @@ index 4b2f7ea..215a1ce 100644
        if (this.composer.renderTarget1.samples !== stdSamples) {
          this.composer.renderTarget1.samples = stdSamples;
          this.composer.renderTarget2.samples = stdSamples;
-@@ -613,7 +621,12 @@ export class Engine {
+@@ -613,7 +628,12 @@ export class Engine {
        }
        if (this.bloomPass) this.bloomPass.enabled = !!qualityConfig.bloom;
        if (this.gradePass) this.gradePass.enabled = !!qualityConfig.bloom;
@@ -228,7 +254,7 @@ index 4b2f7ea..215a1ce 100644
        this.scene.environment = this.defaultEnvRT.texture;
      }
      this.applySize();
-@@ -632,12 +645,19 @@ export class Engine {
+@@ -632,12 +652,20 @@ export class Engine {
        this.highComposer.setPixelRatio(dpr);
        this.highComposer.setSize(w, h);
      } else if (this.quality.id === 'lite') {
@@ -239,10 +265,11 @@ index 4b2f7ea..215a1ce 100644
 +      // Lite: crisp fixed pixel budget — never reallocates WebGL backbuffer mid-scroll
 +      const isCoarse =
 +        window.matchMedia?.('(pointer: coarse)').matches || w <= 768;
-+      const pixelBudget = isCoarse ? 900000 : 1250000;
++      const pixelBudget = isCoarse ? 650000 : 1250000;
++      const maxLiteDpr = isCoarse ? 1.35 : this.quality.maxDpr;
 +      const dpr = Math.min(
 +        window.devicePixelRatio || 1,
-+        this.quality.maxDpr,
++        maxLiteDpr,
 +        Math.sqrt(pixelBudget / Math.max(1, w * h))
 +      );
 +      this.renderer.setPixelRatio(Math.max(1, dpr));
@@ -252,7 +279,21 @@ index 4b2f7ea..215a1ce 100644
        const dpr = Math.min(window.devicePixelRatio || 1, this.quality.maxDpr);
        this.renderer.setPixelRatio(dpr);
        this.renderer.setSize(w, h, false);
-@@ -663,27 +683,33 @@ export class Engine {
+@@ -651,11 +679,12 @@ export class Engine {
+    * Pre-compiles ALL scene shaders and uploads EVERY texture to GPU memory behind the preloader
+    * so scrolling to the Register, Notice Board, or any table causes ZERO mid-tour stalls.
+    */
+-  prewarmScene(tempVisibleObjects = []) {
++  prewarmScene(tempVisibleObjects = [], extraTextures = [], onBeforeWarmRender = null, onAfterWarmRender = null) {
+     const prevVis = tempVisibleObjects.map((obj) => (obj ? obj.visible : false));
+     tempVisibleObjects.forEach((obj) => {
+       if (obj) obj.visible = true;
+     });
++    if (onBeforeWarmRender) onBeforeWarmRender();
+ 
+     try {
+       this.renderer.compile(this.scene, this.camera);
+@@ -663,67 +692,60 @@ export class Engine {
        // ignore shader compile quirks on exotic drivers
      }
  
@@ -298,10 +339,26 @@ index 4b2f7ea..215a1ce 100644
 +      }
 +    };
 +    visitVisible(this.scene);
++
++    // Explicitly upload custom shader uniform textures (e.g. ChalkboardWriter art/reveal maps)
++    for (const tex of extraTextures) {
++      if (tex && tex.isTexture && !seen.has(tex)) {
++        seen.add(tex);
++        try {
++          this.renderer.initTexture(tex);
++        } catch {
++          // ignore
++        }
++      }
++    }
  
      // Render 2 silent warm-up frames while still behind the preloader curtain
      this.render();
-@@ -694,36 +720,10 @@ export class Engine {
+     this.render();
+ 
++    if (onAfterWarmRender) onAfterWarmRender();
+     tempVisibleObjects.forEach((obj, i) => {
+       if (obj) obj.visible = prevVis[i];
      });
    }
  
@@ -403,10 +460,97 @@ index 4309f35..c2fc2f9 100644
    }
  
 diff --git a/src/labs/LabStations.js b/src/labs/LabStations.js
-index e4cb7ce..5dcfb4e 100644
+index e4cb7ce..dbafe11 100644
 --- a/src/labs/LabStations.js
 +++ b/src/labs/LabStations.js
-@@ -798,8 +798,14 @@ export function buildLabStations(scene) {
+@@ -1,4 +1,5 @@
+ import * as THREE from 'three';
++import { mergeStaticMeshes } from '../core/MeshMerge.js';
+ import { SIMS } from '../config/sims.js';
+ import { ROOM, getDeskPosition } from '../config/room.js';
+ 
+@@ -312,6 +313,7 @@ export function buildLabStations(scene) {
+       const wC = addSlottedWeight(station, 0, 0.04, 0.004, 4, brassMat, brushedSteelMat);
+       const wR = addSlottedWeight(station, 0.125, 0.062, 0.004, 3, brassMat, brushedSteelMat);
+ 
++      [knot, wC, wL, wR].forEach((o) => (o.userData.noMerge = true));
+       animated.push((t) => {
+         const sway = Math.sin(t * 1.6) * 0.004;
+         knot.position.y = 0.155 + sway * 0.5;
+@@ -378,6 +380,7 @@ export function buildLabStations(scene) {
+         addSlottedWeight(station, Math.cos(ang) * 0.168, 0.024, Math.sin(ang) * 0.168, 2 + (idx % 3), brassMat, brushedSteelMat);
+       });
+ 
++      centerRing.userData.noMerge = true;
+       animated.push((t) => {
+         centerRing.position.x = Math.sin(t * 1.5) * 0.003;
+         centerRing.position.z = Math.cos(t * 1.2) * 0.003;
+@@ -426,6 +429,8 @@ export function buildLabStations(scene) {
+       const hanger = addSlottedWeight(leverGroup, 0.17, -0.095, 0, 4, brassMat, brushedSteelMat);
+       addRodBetween(leverGroup, [0.17, 0, 0], [0.17, -0.055, 0], 0.0018, brushedSteelMat);
+ 
++      leverGroup.userData.noMerge = true;
++      hanger.userData.noMerge = true;
+       animated.push((t) => {
+         leverGroup.rotation.z = Math.sin(t * 1.4) * 0.045;
+         hanger.rotation.z = -leverGroup.rotation.z;
+@@ -472,6 +477,7 @@ export function buildLabStations(scene) {
+       addRodBetween(station, [-0.055, 0.164, 0], [-0.055, 0.095, 0], 0.0018, brushedSteelMat);
+       addRodBetween(station, [0.065, 0.164, 0], [0.065, 0.085, 0], 0.0018, brushedSteelMat);
+ 
++      [beam, load1, load2].forEach((o) => (o.userData.noMerge = true));
+       animated.push((t) => {
+         const flex = Math.sin(t * 1.5) * 0.0025;
+         beam.position.y = 0.168 + flex;
+@@ -536,6 +542,7 @@ export function buildLabStations(scene) {
+       const pan = addSlottedWeight(station, 0.168, 0.042, 0, 2, brassMat, brushedSteelMat);
+       addRodBetween(station, [0.168, 0.152, 0], [0.168, 0.082, 0], 0.0014, cordMat);
+ 
++      [block, pan].forEach((o) => (o.userData.noMerge = true));
+       animated.push((t) => {
+         const slide = Math.sin(t * 1.15) * 0.055;
+         block.position.x = 0.15 + slide;
+@@ -586,6 +593,7 @@ export function buildLabStations(scene) {
+       proj.castShadow = true;
+       station.add(proj);
+ 
++      proj.userData.noMerge = true;
+       animated.push((t) => {
+         const u = (t * 0.55) % 1.0;
+         const x = -0.06 + u * 0.24;
+@@ -652,6 +660,7 @@ export function buildLabStations(scene) {
+       spareSphere.castShadow = true;
+       station.add(spareSphere);
+ 
++      sphere.userData.noMerge = true;
+       animated.push((t) => {
+         const phase = (t * 0.72) % 1.0;
+         const bounce = Math.abs(Math.sin(phase * Math.PI * 2.5)) * Math.exp(-phase * 1.9);
+@@ -701,6 +710,7 @@ export function buildLabStations(scene) {
+       const load = addSlottedWeight(station, 0, 0.02, 0, 3, brassMat, brushedSteelMat);
+       addRodBetween(station, [0, 0.082, 0], [0, 0.052, 0], 0.0018, brushedSteelMat);
+ 
++      load.userData.noMerge = true;
+       animated.push((t) => {
+         load.rotation.y = Math.sin(t * 0.9) * 0.12;
+       });
+@@ -760,6 +770,7 @@ export function buildLabStations(scene) {
+       connRod.castShadow = true;
+       station.add(connRod);
+ 
++      [crankPivot, slider, connRod].forEach((o) => (o.userData.noMerge = true));
+       animated.push((t) => {
+         const theta = t * 1.1;
+         crankPivot.rotation.z = theta;
+@@ -792,14 +803,22 @@ export function buildLabStations(scene) {
+     group.add(station);
+   });
+ 
++  // Losslessly merge all ~160+ static lab apparatus parts across all 9 desks (~180 -> ~28 draw calls)
++  mergeStaticMeshes(group);
+   scene.add(group);
+ 
+   return {
      group,
      interactables,
      setHovered() {},
@@ -424,7 +568,7 @@ index e4cb7ce..5dcfb4e 100644
    };
  }
 diff --git a/src/main.js b/src/main.js
-index 38ad983..0746274 100644
+index 38ad983..6ddecd5 100644
 --- a/src/main.js
 +++ b/src/main.js
 @@ -49,18 +49,51 @@ async function bootstrap() {
@@ -458,13 +602,14 @@ index 38ad983..0746274 100644
 -  // 2. Lighting Rig, Room Shell, High-Mode HDRI Sky, Baked GI/Probes, Wear & Volumetric Sun
 +  // 2. Lighting Rig & Room Shell (High-mode systems are lazy-instantiated ONLY when High is active)
    const lightingRig = new LightingRig(engine.scene, engine, qualityConfig);
-   const roomShell = buildRoomShell(engine.scene);
+-  const roomShell = buildRoomShell(engine.scene);
 -  const highModeShell = new HighModeShell(engine.scene, loader, engine);
 -  const irradianceVolume = new IrradianceVolume(engine.scene);
 -  const reflectionProbes = new ReflectionProbeManager(engine);
 -  const highMaterials = new HighMaterialsAndDecals(engine.scene);
 -  const highLivedInProps = new HighLivedInProps(engine.scene, loader);
 -  const volumetricSun = new VolumetricSunAndDust(engine.scene);
++  const roomShell = buildRoomShell(engine.scene, engine.isMobileLite);
 +  let highModeShell = null;
 +  let irradianceVolume = null;
 +  let reflectionProbes = null;
@@ -582,8 +727,26 @@ index 38ad983..0746274 100644
        const now = performance.now();
        if (now - lastHoverRaycastTs < 60) return;
        lastHoverRaycastTs = now;
+@@ -873,7 +913,16 @@ async function bootstrap() {
+           teacherRegister.leftHighlight,
+           teacherRegister.rightHighlight,
+         ]
+-      : []
++      : [],
++    chalkboardWriter
++      ? [chalkboardWriter.artTexture, chalkboardWriter.revealTexture]
++      : [],
++    () => {
++      if (chalkboardWriter) chalkboardWriter.uniforms.uChalkProgress.value = 0.5;
++    },
++    () => {
++      if (chalkboardWriter) chalkboardWriter.uniforms.uChalkProgress.value = 0.0;
++    }
+   );
+ 
+   // Reveal Expanded 3D Hero Stage -> Trigger Super-Smooth Top-to-Eye-Level Camera Descent
 diff --git a/src/room/ChalkboardStage.js b/src/room/ChalkboardStage.js
-index 9a3c917..29c8a6c 100644
+index 9a3c917..d1325fa 100644
 --- a/src/room/ChalkboardStage.js
 +++ b/src/room/ChalkboardStage.js
 @@ -1,4 +1,5 @@
@@ -651,7 +814,58 @@ index 9a3c917..29c8a6c 100644
    return g;
  }
  
-@@ -744,6 +767,12 @@ export async function buildChalkboardStage(scene, loader, qualityConfig) {
+@@ -644,16 +667,40 @@ export async function buildChalkboardStage(scene, loader, qualityConfig) {
+   teacherRegister.group.position.set(0.02, stageH + 0.98, -3.72);
+   group.add(teacherRegister.group);
+   group.userData.teacherRegister = teacherRegister;
+-  tasks.push(
+-    loader
+-      .createInstance('pen-holder.glb', {
+-        height: 0.12,
+-        position: [0.34, stageH + 0.98, -3.86],
+-        castShadow: true,
+-      })
+-      .then((m) => group.add(m))
+-      .catch(() => {})
+-  );
++  if (qualityConfig.id === 'lite') {
++    // Crisp low-poly wooden pen cup + 3 pens (saves 23,976 tris & 8 draw calls in Hero->Board view)
++    const phX = 0.34;
++    const phY = stageH + 0.98;
++    const phZ = -3.86;
++    const cupMat = new THREE.MeshStandardMaterial({ color: 0x3b2c22, roughness: 0.72 });
++    const cupMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.032, 0.095, 12), cupMat);
++    cupMesh.position.set(phX, phY + 0.0475, phZ);
++    group.add(cupMesh);
++    [
++      [0x2854a8, -0.01, 0.008, 0.14],
++      [0xb83a2d, 0.012, -0.006, -0.18],
++      [0xd8a832, 0.0, 0.011, 0.08],
++    ].forEach(([hex, ox, oz, tilt]) => {
++      const pen = new THREE.Mesh(
++        new THREE.CylinderGeometry(0.0045, 0.0045, 0.13, 6),
++        new THREE.MeshStandardMaterial({ color: hex, roughness: 0.5 })
++      );
++      pen.position.set(phX + ox, phY + 0.072, phZ + oz);
++      pen.rotation.z = tilt;
++      group.add(pen);
++    });
++  } else {
++    tasks.push(
++      loader
++        .createInstance('pen-holder.glb', {
++          height: 0.12,
++          position: [0.34, stageH + 0.98, -3.86],
++          castShadow: true,
++        })
++        .then((m) => group.add(m))
++        .catch(() => {})
++    );
++  }
+ 
+   // Trash can tucked beside front-right stage corner
+   tasks.push(
+@@ -744,6 +791,12 @@ export async function buildChalkboardStage(scene, loader, qualityConfig) {
    }
  
    await Promise.all(tasks);
@@ -827,7 +1041,7 @@ index f669635..29bf833 100644
      syncHighModels,
    };
 diff --git a/src/room/LightingRig.js b/src/room/LightingRig.js
-index 520af36..11f94e8 100644
+index 520af36..47fea87 100644
 --- a/src/room/LightingRig.js
 +++ b/src/room/LightingRig.js
 @@ -20,7 +20,7 @@ export class LightingRig {
@@ -844,12 +1058,21 @@ index 520af36..11f94e8 100644
      this.tableStudioRim = new THREE.PointLight(0xfff4e0, 0.0, 2.1, 2.0);
      this.tableStudioRim.position.set(0, ROOM.deskHeight + 0.48, 0);
 -    this.tableStudioRim.visible = false;
-+    // Keep visible=true permanently so Three.js NEVER recompiles all scene shaders mid-scroll
-+    this.tableStudioRim.visible = true;
++    // Keep visibility constant per quality mode so Three.js NEVER recompiles shaders mid-scroll
++    this.tableStudioRim.visible = qualityConfig.id !== 'lite';
      this.scene.add(this.tableStudioRim);
      this._rimTargetPos = new THREE.Vector3(0, ROOM.deskHeight + 0.48, 0);
  
-@@ -325,11 +326,15 @@ export class LightingRig {
+@@ -306,7 +307,7 @@ export class LightingRig {
+    * so brass, steel, and cast-iron instruments catch crisp studio edge highlights in close-up.
+    */
+   updateTableStudioLight(activeSim, dt) {
+-    if (!this.tableStudioRim) return;
++    if (!this.tableStudioRim || !this.tableStudioRim.visible) return;
+     const isLite = this.quality.id === 'lite';
+     const targetIntensity = activeSim
+       ? (isLite ? 0.45 : (this.modeId === 'morning' ? 0.56 : 0.64))
+@@ -325,11 +326,19 @@ export class LightingRig {
      }
  
      this.tableStudioRim.intensity += (targetIntensity - this.tableStudioRim.intensity) * damp;
@@ -859,6 +1082,10 @@ index 520af36..11f94e8 100644
  
    applyQuality(qualityConfig) {
      this.quality = qualityConfig;
++    if (this.tableStudioRim) {
++      this.tableStudioRim.visible = qualityConfig.id !== 'lite';
++      if (qualityConfig.id === 'lite') this.tableStudioRim.intensity = 0;
++    }
 +    if (qualityConfig.rectAreaLights && !rectAreaInited) {
 +      RectAreaLightUniformsLib.init();
 +      rectAreaInited = true;
@@ -867,7 +1094,7 @@ index 520af36..11f94e8 100644
      if (this.sun.shadow.mapSize.width !== qualityConfig.shadowMapSize) {
        this.sun.shadow.mapSize.set(qualityConfig.shadowMapSize, qualityConfig.shadowMapSize);
 diff --git a/src/room/RoomShell.js b/src/room/RoomShell.js
-index d951313..06810cc 100644
+index d951313..c70ba7c 100644
 --- a/src/room/RoomShell.js
 +++ b/src/room/RoomShell.js
 @@ -1,4 +1,5 @@
@@ -876,6 +1103,51 @@ index d951313..06810cc 100644
  import { ROOM } from '../config/room.js';
  import {
    createWoodFloorTextures,
+@@ -20,7 +21,7 @@ import {
+  * wainscoting, trim, ceiling & beams) for the Blender Cycles GPU-baked GI shell while keeping
+  * doors, transoms, corridor hallway, guard rails, switches, cassette ACs & fluorescent tubes visible.
+  */
+-export function buildRoomShell(scene) {
++export function buildRoomShell(scene, isMobileLite = false) {
+   const group = new THREE.Group();
+   group.name = 'RoomShell';
+ 
+@@ -44,7 +45,7 @@ export function buildRoomShell(scene) {
+   const floorMat = new THREE.MeshStandardMaterial({
+     map: floorTex.map,
+     roughnessMap: floorTex.roughnessMap,
+-    bumpMap: floorTex.bumpMap,
++    bumpMap: isMobileLite ? null : floorTex.bumpMap,
+     bumpScale: 0.014,
+     roughness: 0.56,
+     metalness: 0.04,
+@@ -58,7 +59,7 @@ export function buildRoomShell(scene) {
+   // Shared materials (porous matte plaster, walnut wainscoting, dark wood trim)
+   const wallMat = new THREE.MeshStandardMaterial({
+     map: wallTex.map,
+-    bumpMap: wallTex.bumpMap,
++    bumpMap: isMobileLite ? null : wallTex.bumpMap,
+     bumpScale: 0.012,
+     roughnessMap: wallTex.roughnessMap,
+     roughness: 0.94,
+@@ -272,7 +273,7 @@ export function buildRoomShell(scene) {
+   // 6. Ceiling (Porous acoustic mineral-fiber grid + 3 architectural cross-beams)
+   const ceilingMat = new THREE.MeshStandardMaterial({
+     map: ceilingTex.map,
+-    bumpMap: ceilingTex.bumpMap,
++    bumpMap: isMobileLite ? null : ceilingTex.bumpMap,
+     bumpScale: 0.014,
+     roughness: 0.95,
+     metalness: 0.0,
+@@ -286,7 +287,7 @@ export function buildRoomShell(scene) {
+   // Structural ceiling beams spanning X across the room
+   const beamMat = new THREE.MeshStandardMaterial({
+     map: wallTex.map,
+-    bumpMap: wallTex.bumpMap,
++    bumpMap: isMobileLite ? null : wallTex.bumpMap,
+     bumpScale: 0.009,
+     color: 0xe6e3dc,
+     roughness: 0.92,
 @@ -412,6 +413,11 @@ export function buildRoomShell(scene) {
      detailGroup.add(fGroup);
    });
@@ -1118,10 +1390,18 @@ index 01cdf2b..6b32dd3 100644
      });
    }
 diff --git a/src/styles/main.css b/src/styles/main.css
-index 660b26d..46ed0ca 100644
+index 660b26d..43dfed1 100644
 --- a/src/styles/main.css
 +++ b/src/styles/main.css
-@@ -1233,3 +1233,42 @@ body.is-locked {
+@@ -202,7 +202,6 @@ body.is-locked {
+   overflow: hidden;
+   z-index: 1001;
+   clip-path: inset(50% 34% 50% 34%);
+-  will-change: clip-path;
+ }
+ 
+ .hero-stage::after {
+@@ -1233,3 +1232,46 @@ body.is-locked {
      min-height: 30px;
    }
  }
@@ -1160,14 +1440,27 @@ index 660b26d..46ed0ca 100644
 +    background: rgba(246, 241, 232, 0.97);
 +  }
 +
++  .hero-stage::after {
++    display: none;
++  }
++
 +  .menu-trigger {
 +    filter: none;
 +  }
 +}
 diff --git a/src/ui/Preloader.js b/src/ui/Preloader.js
-index f6b72aa..7db9e7f 100644
+index f6b72aa..45943e5 100644
 --- a/src/ui/Preloader.js
 +++ b/src/ui/Preloader.js
+@@ -98,7 +98,7 @@ export class Preloader {
+     } else {
+       this.heroStage.style.transform = '';
+     }
+-    this.heroStage.style.willChange = '';
++    this.heroStage.style.willChange = 'auto';
+   }
+ 
+   /**
 @@ -269,6 +269,30 @@ export class Preloader {
      // Crisp brief hold at 100%
      await new Promise((r) => setTimeout(r, 70));

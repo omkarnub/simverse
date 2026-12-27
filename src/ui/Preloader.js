@@ -98,7 +98,7 @@ export class Preloader {
     } else {
       this.heroStage.style.transform = '';
     }
-    this.heroStage.style.willChange = '';
+    this.heroStage.style.willChange = 'auto';
   }
 
   /**

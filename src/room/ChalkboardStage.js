@@ -667,16 +667,40 @@ export async function buildChalkboardStage(scene, loader, qualityConfig) {
   teacherRegister.group.position.set(0.02, stageH + 0.98, -3.72);
   group.add(teacherRegister.group);
   group.userData.teacherRegister = teacherRegister;
-  tasks.push(
-    loader
-      .createInstance('pen-holder.glb', {
-        height: 0.12,
-        position: [0.34, stageH + 0.98, -3.86],
-        castShadow: true,
-      })
-      .then((m) => group.add(m))
-      .catch(() => {})
-  );
+  if (qualityConfig.id === 'lite') {
+    // Crisp low-poly wooden pen cup + 3 pens (saves 23,976 tris & 8 draw calls in Hero->Board view)
+    const phX = 0.34;
+    const phY = stageH + 0.98;
+    const phZ = -3.86;
+    const cupMat = new THREE.MeshStandardMaterial({ color: 0x3b2c22, roughness: 0.72 });
+    const cupMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.032, 0.095, 12), cupMat);
+    cupMesh.position.set(phX, phY + 0.0475, phZ);
+    group.add(cupMesh);
+    [
+      [0x2854a8, -0.01, 0.008, 0.14],
+      [0xb83a2d, 0.012, -0.006, -0.18],
+      [0xd8a832, 0.0, 0.011, 0.08],
+    ].forEach(([hex, ox, oz, tilt]) => {
+      const pen = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.0045, 0.0045, 0.13, 6),
+        new THREE.MeshStandardMaterial({ color: hex, roughness: 0.5 })
+      );
+      pen.position.set(phX + ox, phY + 0.072, phZ + oz);
+      pen.rotation.z = tilt;
+      group.add(pen);
+    });
+  } else {
+    tasks.push(
+      loader
+        .createInstance('pen-holder.glb', {
+          height: 0.12,
+          position: [0.34, stageH + 0.98, -3.86],
+          castShadow: true,
+        })
+        .then((m) => group.add(m))
+        .catch(() => {})
+    );
+  }
 
   // Trash can tucked beside front-right stage corner
   tasks.push(

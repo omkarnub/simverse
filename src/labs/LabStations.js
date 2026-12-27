@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeStaticMeshes } from '../core/MeshMerge.js';
 import { SIMS } from '../config/sims.js';
 import { ROOM, getDeskPosition } from '../config/room.js';
 
@@ -312,6 +313,7 @@ export function buildLabStations(scene) {
       const wC = addSlottedWeight(station, 0, 0.04, 0.004, 4, brassMat, brushedSteelMat);
       const wR = addSlottedWeight(station, 0.125, 0.062, 0.004, 3, brassMat, brushedSteelMat);
 
+      [knot, wC, wL, wR].forEach((o) => (o.userData.noMerge = true));
       animated.push((t) => {
         const sway = Math.sin(t * 1.6) * 0.004;
         knot.position.y = 0.155 + sway * 0.5;
@@ -378,6 +380,7 @@ export function buildLabStations(scene) {
         addSlottedWeight(station, Math.cos(ang) * 0.168, 0.024, Math.sin(ang) * 0.168, 2 + (idx % 3), brassMat, brushedSteelMat);
       });
 
+      centerRing.userData.noMerge = true;
       animated.push((t) => {
         centerRing.position.x = Math.sin(t * 1.5) * 0.003;
         centerRing.position.z = Math.cos(t * 1.2) * 0.003;
@@ -426,6 +429,8 @@ export function buildLabStations(scene) {
       const hanger = addSlottedWeight(leverGroup, 0.17, -0.095, 0, 4, brassMat, brushedSteelMat);
       addRodBetween(leverGroup, [0.17, 0, 0], [0.17, -0.055, 0], 0.0018, brushedSteelMat);
 
+      leverGroup.userData.noMerge = true;
+      hanger.userData.noMerge = true;
       animated.push((t) => {
         leverGroup.rotation.z = Math.sin(t * 1.4) * 0.045;
         hanger.rotation.z = -leverGroup.rotation.z;
@@ -472,6 +477,7 @@ export function buildLabStations(scene) {
       addRodBetween(station, [-0.055, 0.164, 0], [-0.055, 0.095, 0], 0.0018, brushedSteelMat);
       addRodBetween(station, [0.065, 0.164, 0], [0.065, 0.085, 0], 0.0018, brushedSteelMat);
 
+      [beam, load1, load2].forEach((o) => (o.userData.noMerge = true));
       animated.push((t) => {
         const flex = Math.sin(t * 1.5) * 0.0025;
         beam.position.y = 0.168 + flex;
@@ -536,6 +542,7 @@ export function buildLabStations(scene) {
       const pan = addSlottedWeight(station, 0.168, 0.042, 0, 2, brassMat, brushedSteelMat);
       addRodBetween(station, [0.168, 0.152, 0], [0.168, 0.082, 0], 0.0014, cordMat);
 
+      [block, pan].forEach((o) => (o.userData.noMerge = true));
       animated.push((t) => {
         const slide = Math.sin(t * 1.15) * 0.055;
         block.position.x = 0.15 + slide;
@@ -586,6 +593,7 @@ export function buildLabStations(scene) {
       proj.castShadow = true;
       station.add(proj);
 
+      proj.userData.noMerge = true;
       animated.push((t) => {
         const u = (t * 0.55) % 1.0;
         const x = -0.06 + u * 0.24;
@@ -652,6 +660,7 @@ export function buildLabStations(scene) {
       spareSphere.castShadow = true;
       station.add(spareSphere);
 
+      sphere.userData.noMerge = true;
       animated.push((t) => {
         const phase = (t * 0.72) % 1.0;
         const bounce = Math.abs(Math.sin(phase * Math.PI * 2.5)) * Math.exp(-phase * 1.9);
@@ -701,6 +710,7 @@ export function buildLabStations(scene) {
       const load = addSlottedWeight(station, 0, 0.02, 0, 3, brassMat, brushedSteelMat);
       addRodBetween(station, [0, 0.082, 0], [0, 0.052, 0], 0.0018, brushedSteelMat);
 
+      load.userData.noMerge = true;
       animated.push((t) => {
         load.rotation.y = Math.sin(t * 0.9) * 0.12;
       });
@@ -760,6 +770,7 @@ export function buildLabStations(scene) {
       connRod.castShadow = true;
       station.add(connRod);
 
+      [crankPivot, slider, connRod].forEach((o) => (o.userData.noMerge = true));
       animated.push((t) => {
         const theta = t * 1.1;
         crankPivot.rotation.z = theta;
@@ -792,6 +803,8 @@ export function buildLabStations(scene) {
     group.add(station);
   });
 
+  // Losslessly merge all ~160+ static lab apparatus parts across all 9 desks (~180 -> ~28 draw calls)
+  mergeStaticMeshes(group);
   scene.add(group);
 
   return {

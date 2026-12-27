@@ -21,7 +21,7 @@ import {
  * wainscoting, trim, ceiling & beams) for the Blender Cycles GPU-baked GI shell while keeping
  * doors, transoms, corridor hallway, guard rails, switches, cassette ACs & fluorescent tubes visible.
  */
-export function buildRoomShell(scene) {
+export function buildRoomShell(scene, isMobileLite = false) {
   const group = new THREE.Group();
   group.name = 'RoomShell';
 
@@ -45,7 +45,7 @@ export function buildRoomShell(scene) {
   const floorMat = new THREE.MeshStandardMaterial({
     map: floorTex.map,
     roughnessMap: floorTex.roughnessMap,
-    bumpMap: floorTex.bumpMap,
+    bumpMap: isMobileLite ? null : floorTex.bumpMap,
     bumpScale: 0.014,
     roughness: 0.56,
     metalness: 0.04,
@@ -59,7 +59,7 @@ export function buildRoomShell(scene) {
   // Shared materials (porous matte plaster, walnut wainscoting, dark wood trim)
   const wallMat = new THREE.MeshStandardMaterial({
     map: wallTex.map,
-    bumpMap: wallTex.bumpMap,
+    bumpMap: isMobileLite ? null : wallTex.bumpMap,
     bumpScale: 0.012,
     roughnessMap: wallTex.roughnessMap,
     roughness: 0.94,
@@ -273,7 +273,7 @@ export function buildRoomShell(scene) {
   // 6. Ceiling (Porous acoustic mineral-fiber grid + 3 architectural cross-beams)
   const ceilingMat = new THREE.MeshStandardMaterial({
     map: ceilingTex.map,
-    bumpMap: ceilingTex.bumpMap,
+    bumpMap: isMobileLite ? null : ceilingTex.bumpMap,
     bumpScale: 0.014,
     roughness: 0.95,
     metalness: 0.0,
@@ -287,7 +287,7 @@ export function buildRoomShell(scene) {
   // Structural ceiling beams spanning X across the room
   const beamMat = new THREE.MeshStandardMaterial({
     map: wallTex.map,
-    bumpMap: wallTex.bumpMap,
+    bumpMap: isMobileLite ? null : wallTex.bumpMap,
     bumpScale: 0.009,
     color: 0xe6e3dc,
     roughness: 0.92,

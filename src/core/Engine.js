@@ -308,16 +308,23 @@ export class Engine {
 
     this.canvas = canvas;
     this.quality = qualityConfig;
+    const isCoarseMobile =
+      typeof window !== 'undefined' &&
+      (window.matchMedia?.('(pointer: coarse)').matches || window.innerWidth <= 768);
+    this.isMobileLite = qualityConfig.id === 'lite' && isCoarseMobile;
 
     this.renderer = new THREE.WebGLRenderer({
       canvas,
-      antialias: qualityConfig.antialias,
+      // Mobile Lite disables 4x MSAA tile resolve for 3x GPU fill-rate at crisp fixed DPR
+      antialias: this.isMobileLite ? false : qualityConfig.antialias,
       powerPreference: 'high-performance',
       stencil: false,
       preserveDrawingBuffer: false,
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.toneMapping = THREE.AgXToneMapping;
+    this.renderer.toneMapping = this.isMobileLite
+      ? THREE.ACESFilmicToneMapping
+      : THREE.AgXToneMapping;
     this.renderer.toneMappingExposure = qualityConfig.id === 'lite' ? 1.12 : 1.06;
     this.renderer.shadowMap.enabled = qualityConfig.shadows;
     this.renderer.shadowMap.type = qualityConfig.pcssShadows
@@ -648,10 +655,11 @@ export class Engine {
       // Lite: crisp fixed pixel budget — never reallocates WebGL backbuffer mid-scroll
       const isCoarse =
         window.matchMedia?.('(pointer: coarse)').matches || w <= 768;
-      const pixelBudget = isCoarse ? 900000 : 1250000;
+      const pixelBudget = isCoarse ? 650000 : 1250000;
+      const maxLiteDpr = isCoarse ? 1.35 : this.quality.maxDpr;
       const dpr = Math.min(
         window.devicePixelRatio || 1,
-        this.quality.maxDpr,
+        maxLiteDpr,
         Math.sqrt(pixelBudget / Math.max(1, w * h))
       );
       this.renderer.setPixelRatio(Math.max(1, dpr));
@@ -671,11 +679,12 @@ export class Engine {
    * Pre-compiles ALL scene shaders and uploads EVERY texture to GPU memory behind the preloader
    * so scrolling to the Register, Notice Board, or any table causes ZERO mid-tour stalls.
    */
-  prewarmScene(tempVisibleObjects = []) {
+  prewarmScene(tempVisibleObjects = [], extraTextures = [], onBeforeWarmRender = null, onAfterWarmRender = null) {
     const prevVis = tempVisibleObjects.map((obj) => (obj ? obj.visible : false));
     tempVisibleObjects.forEach((obj) => {
       if (obj) obj.visible = true;
     });
+    if (onBeforeWarmRender) onBeforeWarmRender();
 
     try {
       this.renderer.compile(this.scene, this.camera);
@@ -711,10 +720,23 @@ export class Engine {
     };
     visitVisible(this.scene);
 
+    // Explicitly upload custom shader uniform textures (e.g. ChalkboardWriter art/reveal maps)
+    for (const tex of extraTextures) {
+      if (tex && tex.isTexture && !seen.has(tex)) {
+        seen.add(tex);
+        try {
+          this.renderer.initTexture(tex);
+        } catch {
+          // ignore
+        }
+      }
+    }
+
     // Render 2 silent warm-up frames while still behind the preloader curtain
     this.render();
     this.render();
 
+    if (onAfterWarmRender) onAfterWarmRender();
     tempVisibleObjects.forEach((obj, i) => {
       if (obj) obj.visible = prevVis[i];
     });

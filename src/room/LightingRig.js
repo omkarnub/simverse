@@ -113,8 +113,8 @@ export class LightingRig {
     // 10. Dynamic Studio Accent Rim Light (zero-shadow; glides gently onto the active Table 01-09 apparatus)
     this.tableStudioRim = new THREE.PointLight(0xfff4e0, 0.0, 2.1, 2.0);
     this.tableStudioRim.position.set(0, ROOM.deskHeight + 0.48, 0);
-    // Keep visible=true permanently so Three.js NEVER recompiles all scene shaders mid-scroll
-    this.tableStudioRim.visible = true;
+    // Keep visibility constant per quality mode so Three.js NEVER recompiles shaders mid-scroll
+    this.tableStudioRim.visible = qualityConfig.id !== 'lite';
     this.scene.add(this.tableStudioRim);
     this._rimTargetPos = new THREE.Vector3(0, ROOM.deskHeight + 0.48, 0);
 
@@ -307,7 +307,7 @@ export class LightingRig {
    * so brass, steel, and cast-iron instruments catch crisp studio edge highlights in close-up.
    */
   updateTableStudioLight(activeSim, dt) {
-    if (!this.tableStudioRim) return;
+    if (!this.tableStudioRim || !this.tableStudioRim.visible) return;
     const isLite = this.quality.id === 'lite';
     const targetIntensity = activeSim
       ? (isLite ? 0.45 : (this.modeId === 'morning' ? 0.56 : 0.64))
@@ -331,6 +331,10 @@ export class LightingRig {
 
   applyQuality(qualityConfig) {
     this.quality = qualityConfig;
+    if (this.tableStudioRim) {
+      this.tableStudioRim.visible = qualityConfig.id !== 'lite';
+      if (qualityConfig.id === 'lite') this.tableStudioRim.intensity = 0;
+    }
     if (qualityConfig.rectAreaLights && !rectAreaInited) {
       RectAreaLightUniformsLib.init();
       rectAreaInited = true;
