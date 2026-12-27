@@ -466,6 +466,66 @@ export function initSimVerseAI({
   let voiceTimerInterval = 0;
   let voiceNoticeTimer = 0;
   let maxRecordTimeout = 0;
+  let livePollInterval = 0;
+  let livePollInFlight = false;
+  let speechDetectedSincePoll = false;
+  let lastPolledChunkCount = 0;
+
+  // Claude-style word-by-word animated transcript renderer (keeps already-spoken words steady, animates only new words)
+  function renderAnimatedTranscript(container, text, placeholder = 'Listening…') {
+    const clean = String(text || '').trim();
+    if (!clean) {
+      if (container.dataset.lastRendered !== '') {
+        container.dataset.lastRendered = '';
+        container.innerHTML = `<span class="svai-live-placeholder">${escapeHtml(placeholder)}</span>`;
+      }
+      return;
+    }
+    if (container.dataset.lastRendered === clean) return;
+    container.dataset.lastRendered = clean;
+
+    const words = clean.split(/\s+/);
+    const existing = Array.from(container.querySelectorAll('.svai-live-word'));
+
+    // Remove placeholder if present
+    const ph = container.querySelector('.svai-live-placeholder');
+    if (ph) ph.remove();
+
+    let common = 0;
+    while (common < existing.length && common < words.length && existing[common].textContent === words[common]) {
+      common++;
+    }
+
+    // Remove diverged trailing words
+    for (let i = existing.length - 1; i >= common; i--) {
+      existing[i].remove();
+    }
+
+    // Append newly spoken words with staggered blur-up entrance
+    for (let i = common; i < words.length; i++) {
+      const span = document.createElement('span');
+      span.className = 'svai-live-word';
+      span.style.animationDelay = `${Math.min(180, (i - common) * 32)}ms`;
+      span.textContent = words[i];
+      container.appendChild(span);
+    }
+
+    // Smoothly keep newest words visible
+    container.scrollLeft = container.scrollWidth;
+  }
+
+  function updateLiveTranscriptUI(text, asHandsFree, placeholder = 'Listening…') {
+    if (asHandsFree) {
+      if (voicePillHideTimer) {
+        window.clearTimeout(voicePillHideTimer);
+        voicePillHideTimer = null;
+      }
+      voicePill.classList.add('is-active');
+      renderAnimatedTranscript(voicePill, text, placeholder);
+    } else {
+      renderAnimatedTranscript(voiceTranscriptEl, text, placeholder);
+    }
+  }
 
   function showVoiceNotice(msg, autoHideMs = 4500) {
     if (voiceNoticeTimer) {
@@ -490,7 +550,8 @@ export function initSimVerseAI({
     composerEl.classList.toggle('is-listening', listening);
     voiceLayerEl.setAttribute('aria-hidden', String(!listening));
     if (listening) {
-      voiceTranscriptEl.textContent = label;
+      voiceTranscriptEl.dataset.lastRendered = '__init__';
+      renderAnimatedTranscript(voiceTranscriptEl, '', label);
       voiceTimerEl.textContent = '0:00';
       glyphMound.start();
     } else {
@@ -499,6 +560,12 @@ export function initSimVerseAI({
   }
 
   function cleanupAudioResources() {
+    if (livePollInterval) {
+      window.clearInterval(livePollInterval);
+      livePollInterval = 0;
+    }
+    livePollInFlight = false;
+    speechDetectedSincePoll = false;
     if (voiceTimerInterval) {
       window.clearInterval(voiceTimerInterval);
       voiceTimerInterval = 0;
@@ -582,6 +649,49 @@ export function initSimVerseAI({
     }
   }
 
+  function startRollingLiveTranscription(sessionId, asHandsFree) {
+    if (livePollInterval) return;
+    livePollInterval = window.setInterval(async () => {
+      if (sessionId !== voiceSessionSeq || !isListening) return;
+      if (livePollInFlight || !speechDetectedSincePoll) return;
+      if (recordedChunks.length === 0 || recordedChunks.length === lastPolledChunkCount) return;
+
+      livePollInFlight = true;
+      speechDetectedSincePoll = false;
+      const snapshotCount = recordedChunks.length;
+      const snapshotBlob = new Blob(recordedChunks, { type: recorderMime || 'audio/webm' });
+
+      try {
+        if (snapshotBlob.size < 1200) return;
+        const base64 = await blobToBase64(snapshotBlob);
+        if (sessionId !== voiceSessionSeq || !isListening) return;
+        const endpoint = String(workerUrl || DEFAULT_WORKER_URL).trim();
+        const res = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            mode: 'transcribe',
+            audio: { mimeType: recorderMime || 'audio/webm', data: base64 },
+          }),
+        });
+        if (!res.ok) return;
+        const json = await res.json().catch(() => ({}));
+        if (sessionId !== voiceSessionSeq || !isListening) return;
+        const text = String(json.transcript || '').trim();
+        lastPolledChunkCount = snapshotCount;
+        if (text) {
+          latestTranscript = text;
+          glyphMound.pulse();
+          updateLiveTranscriptUI(text, asHandsFree);
+        }
+      } catch {
+        // ignore transient poll error; next poll or final pass will catch it
+      } finally {
+        livePollInFlight = false;
+      }
+    }, 1450);
+  }
+
   function finishVoiceSession({ cancel = false, useRecorder = false } = {}) {
     const wasHandsFree = handsFreeMode;
     const capturedText = latestTranscript.trim();
@@ -610,6 +720,8 @@ export function initSimVerseAI({
 
     activeRecorder = null;
     recordedChunks = [];
+    lastPolledChunkCount = 0;
+    speechDetectedSincePoll = false;
     latestTranscript = '';
 
     setInlineVoiceUI(false);
@@ -620,7 +732,7 @@ export function initSimVerseAI({
     }
 
     if (rec && rec.state !== 'inactive') {
-      if (cancel || capturedText || !useRecorder) {
+      if (cancel || !useRecorder) {
         try {
           rec.onstop = null;
           rec.stop();
@@ -748,6 +860,7 @@ export function initSimVerseAI({
               sum += v * v;
             }
             const rms = Math.sqrt(sum / buf.length);
+            if (rms > 0.018) speechDetectedSincePoll = true;
             glyphMound.setEnergy(Math.min(1, rms * 4.2));
             activeMeterRaf = requestAnimationFrame(pumpMeter);
           };
@@ -796,8 +909,7 @@ export function initSimVerseAI({
           if (clean) {
             latestTranscript = clean;
             glyphMound.pulse();
-            if (handsFreeMode) showVoicePill(clean);
-            else voiceTranscriptEl.textContent = clean;
+            updateLiveTranscriptUI(clean, handsFreeMode);
           }
           if (isFinal && clean) {
             finishVoiceSession({ cancel: false, useRecorder: false });
@@ -812,9 +924,7 @@ export function initSimVerseAI({
             webSpeechBlocked = true;
             activeRecognition = null;
             if (activeRecorder) {
-              const hint = asHandsFree ? 'Listening… (tap orb when done)' : 'Listening… (tap stop when done)';
-              if (asHandsFree) showVoicePill(hint);
-              else voiceTranscriptEl.textContent = hint;
+              startRollingLiveTranscription(sessionId, asHandsFree);
               return;
             }
           }
@@ -850,9 +960,7 @@ export function initSimVerseAI({
             // Browser ended recognition almost instantly (classic Brave/Chromium quirk) — stay open with MediaRecorder!
             webSpeechBlocked = true;
             activeRecognition = null;
-            const hint = asHandsFree ? 'Listening… (tap orb when done)' : 'Listening… (tap stop when done)';
-            if (asHandsFree) showVoicePill(hint);
-            else voiceTranscriptEl.textContent = hint;
+            startRollingLiveTranscription(sessionId, asHandsFree);
           } else if (activeRecorder && recordedChunks.length > 0) {
             finishVoiceSession({ cancel: false, useRecorder: true });
           } else {
@@ -865,17 +973,13 @@ export function initSimVerseAI({
         // Fallback smoothly to MediaRecorder if rec.start() throws
         activeRecognition = null;
         if (activeRecorder) {
-          const hint = asHandsFree ? 'Listening… (tap orb when done)' : 'Listening… (tap stop when done)';
-          if (asHandsFree) showVoicePill(hint);
-          else voiceTranscriptEl.textContent = hint;
+          startRollingLiveTranscription(sessionId, asHandsFree);
         } else {
           finishVoiceSession({ cancel: true });
         }
       }
     } else if (activeRecorder) {
-      const hint = asHandsFree ? 'Listening… (tap orb when done)' : 'Listening… (tap stop when done)';
-      if (asHandsFree) showVoicePill(hint);
-      else voiceTranscriptEl.textContent = hint;
+      startRollingLiveTranscription(sessionId, asHandsFree);
     } else {
       finishVoiceSession({ cancel: true });
       showVoiceNotice('Voice input unavailable in this browser.');
@@ -884,8 +988,9 @@ export function initSimVerseAI({
 
   voiceStopBtn.addEventListener('click', () => {
     if (!isListening) return;
+    const hasUnpolledAudio = Boolean(activeRecorder) && (webSpeechBlocked || !SpeechRec) && recordedChunks.length > lastPolledChunkCount;
     const hasText = latestTranscript.trim().length > 0;
-    finishVoiceSession({ cancel: false, useRecorder: !hasText && Boolean(activeRecorder) });
+    finishVoiceSession({ cancel: false, useRecorder: hasUnpolledAudio || (!hasText && Boolean(activeRecorder)) });
   });
 
   if (!voiceSupported) {

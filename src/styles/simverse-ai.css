@@ -685,12 +685,45 @@
 .svai-voice-transcript {
   flex: 1;
   min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.28em;
   font-size: 12.5px;
   font-weight: 500;
-  color: rgba(255, 255, 255, 0.92);
+  color: rgba(255, 255, 255, 0.94);
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  mask-image: linear-gradient(90deg, #000 0%, #000 94%, transparent 100%);
+  -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 94%, transparent 100%);
+}
+.svai-voice-transcript::-webkit-scrollbar {
+  display: none;
+}
+
+.svai-live-placeholder {
+  color: rgba(255, 255, 255, 0.58);
+  font-weight: 400;
+}
+
+.svai-live-word {
+  display: inline-block;
+  flex: 0 0 auto;
+  animation: svai-word-in 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes svai-word-in {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+    filter: blur(3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+    filter: blur(0);
+  }
 }
 
 .svai-voice-status {

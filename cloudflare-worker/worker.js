@@ -98,14 +98,19 @@ const DEFAULT_FALLBACK_MODELS = [
 let cachedWorkingModel = null;
 
 // Lightweight per-isolate sliding-window rate limiter (zero KV/billing overhead)
-const RATE_LIMIT_MIN = 10;
-const RATE_LIMIT_HOUR = 60;
+const RATE_LIMIT_MIN = 12;
+const RATE_LIMIT_HOUR = 80;
+const TRANSCRIBE_LIMIT_MIN = 45;
+const TRANSCRIBE_LIMIT_HOUR = 300;
 const UPSTREAM_TIMEOUT_MS = 18000;
 const ipBuckets = new Map();
 
-function checkRateLimit(ip) {
+function checkRateLimit(ip, kind = 'chat') {
+  const key = `${kind}:${ip}`;
+  const maxMin = kind === 'transcribe' ? TRANSCRIBE_LIMIT_MIN : RATE_LIMIT_MIN;
+  const maxHour = kind === 'transcribe' ? TRANSCRIBE_LIMIT_HOUR : RATE_LIMIT_HOUR;
   const now = Date.now();
-  if (ipBuckets.size > 1500) {
+  if (ipBuckets.size > 2000) {
     const hourAgo = now - 3600_000;
     for (const [k, stamps] of ipBuckets) {
       if (!stamps.length || stamps[stamps.length - 1] < hourAgo) {
@@ -114,25 +119,25 @@ function checkRateLimit(ip) {
     }
   }
 
-  const prev = ipBuckets.get(ip) || [];
+  const prev = ipBuckets.get(key) || [];
   const hourAgo = now - 3600_000;
   const minAgo = now - 60_000;
   const recentHour = prev.filter((ts) => ts > hourAgo);
   const recentMin = recentHour.filter((ts) => ts > minAgo);
 
-  if (recentMin.length >= RATE_LIMIT_MIN) {
+  if (recentMin.length >= maxMin) {
     const retrySec = Math.max(2, Math.ceil((recentMin[0] + 60_000 - now) / 1000));
-    ipBuckets.set(ip, recentHour);
+    ipBuckets.set(key, recentHour);
     return { allowed: false, retryAfter: retrySec, reason: 'minute' };
   }
-  if (recentHour.length >= RATE_LIMIT_HOUR) {
+  if (recentHour.length >= maxHour) {
     const retrySec = Math.max(10, Math.ceil((recentHour[0] + 3600_000 - now) / 1000));
-    ipBuckets.set(ip, recentHour);
+    ipBuckets.set(key, recentHour);
     return { allowed: false, retryAfter: retrySec, reason: 'hour' };
   }
 
   recentHour.push(now);
-  ipBuckets.set(ip, recentHour);
+  ipBuckets.set(key, recentHour);
   return { allowed: true, retryAfter: 0 };
 }
 
@@ -223,11 +228,31 @@ export default {
       });
     }
 
+    let body;
+    let rawLen = 0;
+    try {
+      const raw = await request.text();
+      rawLen = raw.length;
+      if (rawLen > 3_500_000) {
+        return new Response(JSON.stringify({ error: 'Payload too large.' }), {
+          status: 413,
+          headers: { ...cors, 'Content-Type': 'application/json' },
+        });
+      }
+      body = JSON.parse(raw);
+    } catch {
+      return new Response(JSON.stringify({ error: 'Invalid JSON body.' }), {
+        status: 400,
+        headers: { ...cors, 'Content-Type': 'application/json' },
+      });
+    }
+
     const clientIp =
       request.headers.get('CF-Connecting-IP') ||
       request.headers.get('X-Forwarded-For')?.split(',')[0]?.trim() ||
       'unknown';
-    const rl = checkRateLimit(clientIp);
+    const rlKind = body && body.mode === 'transcribe' ? 'transcribe' : 'chat';
+    const rl = checkRateLimit(clientIp, rlKind);
     if (!rl.allowed) {
       return new Response(
         JSON.stringify({
@@ -246,25 +271,6 @@ export default {
           },
         }
       );
-    }
-
-    let body;
-    let rawLen = 0;
-    try {
-      const raw = await request.text();
-      rawLen = raw.length;
-      if (rawLen > 3_500_000) {
-        return new Response(JSON.stringify({ error: 'Payload too large.' }), {
-          status: 413,
-          headers: { ...cors, 'Content-Type': 'application/json' },
-        });
-      }
-      body = JSON.parse(raw);
-    } catch {
-      return new Response(JSON.stringify({ error: 'Invalid JSON body.' }), {
-        status: 400,
-        headers: { ...cors, 'Content-Type': 'application/json' },
-      });
     }
 
     const baseModels = env.GEMINI_MODEL
