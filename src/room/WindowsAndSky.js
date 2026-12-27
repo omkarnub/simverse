@@ -13,53 +13,6 @@ import {
  * exterior concrete balcony + metal railing, and sunlit maple_tree.glb foliage.
  * Zero fake floating dust orbs or polygon sunbeam cards — pure real-life optical lighting.
  */
-function createCanopyGoboTexture() {
-  const c = document.createElement('canvas');
-  c.width = 512;
-  c.height = 512;
-  const ctx = c.getContext('2d');
-  // Transparent background = unobstructed sunlight; soft dark-alpha clusters = swaying maple leaf dapple
-  ctx.clearRect(0, 0, 512, 512);
-
-  let seed = 419;
-  const rand = () => {
-    seed = (seed * 16807) % 2147483647;
-    return (seed - 1) / 2147483646;
-  };
-
-  // Sparse organic leaf clusters concentrated toward upper-half so floor & desks stay bright with natural dapple
-  for (let i = 0; i < 68; i++) {
-    const cx = rand() * 512;
-    const cy = rand() * 380;
-    const clusterLeaves = 3 + Math.floor(rand() * 4);
-    for (let j = 0; j < clusterLeaves; j++) {
-      const lx = cx + (rand() - 0.5) * 44;
-      const ly = cy + (rand() - 0.5) * 34;
-      const rx = 12 + rand() * 20;
-      const ry = 7 + rand() * 12;
-      const ang = rand() * Math.PI;
-      ctx.save();
-      ctx.translate(lx, ly);
-      ctx.rotate(ang);
-      const grad = ctx.createRadialGradient(0, 0, 2, 0, 0, rx);
-      grad.addColorStop(0, 'rgba(255, 255, 255, 0.92)');
-      grad.addColorStop(0.7, 'rgba(255, 255, 255, 0.55)');
-      grad.addColorStop(1, 'rgba(255, 255, 255, 0.0)');
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    }
-  }
-
-  const tex = new THREE.CanvasTexture(c);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.ClampToEdgeWrapping;
-  tex.needsUpdate = true;
-  return tex;
-}
-
 export async function buildWindowsAndSky(scene, loader, qualityConfig) {
   const group = new THREE.Group();
   group.name = 'WindowsAndSky';
@@ -237,34 +190,18 @@ export async function buildWindowsAndSky(scene, loader, qualityConfig) {
   group.add(curtainRail);
 
   const curtainTex = createCurtainTexture();
-  const curtainMat = qualityConfig.id === 'lite'
-    ? new THREE.MeshStandardMaterial({
-        map: curtainTex,
-        color: 0xfbf8f2,
-        emissive: new THREE.Color(LIGHTING_MODES[DEFAULT_LIGHTING_MODE].curtainGlowColor),
-        emissiveIntensity: LIGHTING_MODES[DEFAULT_LIGHTING_MODE].curtainGlowIntensity,
-        roughness: 0.9,
-        metalness: 0.0,
-        transparent: true,
-        opacity: 0.72,
-        side: THREE.DoubleSide,
-        depthWrite: false,
-      })
-    : new THREE.MeshPhysicalMaterial({
-        map: curtainTex,
-        color: 0xfbf8f2,
-        emissive: new THREE.Color(LIGHTING_MODES[DEFAULT_LIGHTING_MODE].curtainGlowColor),
-        emissiveIntensity: LIGHTING_MODES[DEFAULT_LIGHTING_MODE].curtainGlowIntensity,
-        roughness: 0.88,
-        metalness: 0.0,
-        sheen: 0.68,
-        sheenRoughness: 0.72,
-        sheenColor: new THREE.Color(LIGHTING_MODES[DEFAULT_LIGHTING_MODE].curtainGlowColor),
-        transparent: true,
-        opacity: 0.74,
-        side: THREE.DoubleSide,
-        depthWrite: false,
-      });
+  const curtainMat = new THREE.MeshStandardMaterial({
+    map: curtainTex,
+    color: 0xfbf8f2,
+    emissive: new THREE.Color(LIGHTING_MODES[DEFAULT_LIGHTING_MODE].curtainGlowColor),
+    emissiveIntensity: LIGHTING_MODES[DEFAULT_LIGHTING_MODE].curtainGlowIntensity,
+    roughness: 0.9,
+    metalness: 0.0,
+    transparent: true,
+    opacity: 0.72,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
 
   const curtainZs = [-3.78, -2.02, 0.0, 2.02, 3.78];
   const curtains = [];
@@ -304,28 +241,6 @@ export async function buildWindowsAndSky(scene, loader, qualityConfig) {
       group.add(band);
     }
   });
-
-  // 7. High-mode-only swaying exterior maple canopy gobo (invisible to camera, casts soft dappled leaf shadows)
-  const canopyGoboTex = createCanopyGoboTexture();
-  const canopyGoboGeo = new THREE.PlaneGeometry(8.8, 3.1);
-  const canopyGoboMat = new THREE.MeshBasicMaterial({
-    colorWrite: false,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-  });
-  const canopyGoboMesh = new THREE.Mesh(canopyGoboGeo, canopyGoboMat);
-  canopyGoboMesh.customDepthMaterial = new THREE.MeshDepthMaterial({
-    depthPacking: THREE.RGBADepthPacking,
-    alphaMap: canopyGoboTex,
-    alphaTest: 0.42,
-    side: THREE.DoubleSide,
-  });
-  canopyGoboMesh.rotation.y = Math.PI / 2;
-  canopyGoboMesh.position.set(-halfW - 1.48, winMidY + 0.42, 0);
-  canopyGoboMesh.castShadow = qualityConfig.id === 'high';
-  canopyGoboMesh.visible = qualityConfig.id === 'high';
-  canopyGoboMesh.userData.noMerge = true;
-  group.add(canopyGoboMesh);
 
   // Losslessly merge static window frames, glass panes, balcony rails & distant silhouettes
   mergeStaticMeshes(group);
@@ -418,13 +333,11 @@ export async function buildWindowsAndSky(scene, loader, qualityConfig) {
           cloudShadow: '#8d6558',
         });
         curtainMat.emissive.setHex(0xffa454);
-        curtainMat.emissiveIntensity = 0.24;
-        if (curtainMat.sheenColor) curtainMat.sheenColor.setHex(0xffc98a);
+        curtainMat.emissiveIntensity = 0.22;
       } else {
         skyMat.map = createSkyTexture(preset);
         curtainMat.emissive.setHex(preset.curtainGlowColor);
         curtainMat.emissiveIntensity = isHigh ? 0.28 : preset.curtainGlowIntensity;
-        if (curtainMat.sheenColor) curtainMat.sheenColor.setHex(preset.curtainGlowColor);
       }
       skyMat.needsUpdate = true;
       if (currentQuality.id === 'standard' || currentQuality.id === 'lite') {
@@ -442,9 +355,6 @@ export async function buildWindowsAndSky(scene, loader, qualityConfig) {
     },
     applyQuality(q) {
       currentQuality = q;
-      const isHighQ = q.id === 'high';
-      canopyGoboMesh.visible = isHighQ;
-      canopyGoboMesh.castShadow = isHighQ;
       if (q.id === 'standard' || q.id === 'lite') {
         ensureStdSkyLoaded().then((ok) => {
           if (ok) applyStdSkyIfActive();
@@ -501,13 +411,6 @@ export async function buildWindowsAndSky(scene, loader, qualityConfig) {
           (Math.sin(elapsed * 0.62 + phase) * 0.7 + Math.sin(elapsed * 1.13 + phase * 1.4) * 0.3) * amp;
         obj.rotation.x = Math.cos(elapsed * 0.48 + phase * 0.8) * amp * 0.45;
       });
-
-      if (canopyGoboMesh.visible) {
-        const goboAmp = 0.06 + currentGust * 0.14;
-        canopyGoboMesh.position.z = Math.sin(elapsed * 0.55) * goboAmp;
-        canopyGoboMesh.position.y = winMidY + 0.42 + Math.cos(elapsed * 0.41) * (goboAmp * 0.45);
-        canopyGoboMesh.rotation.x = Math.sin(elapsed * 0.47) * 0.025;
-      }
     },
   };
 }
