@@ -35,27 +35,65 @@ export async function buildWindowsAndSky(scene, loader, qualityConfig) {
 
   // 2. Multi-pane Japanese Aluminum Sliding Window Frames (cast crisp diagonal shadows)
   const frameMat = new THREE.MeshStandardMaterial({
-    color: 0x7a8088,
-    metalness: 0.42,
-    roughness: 0.36,
+    color: 0x626972,
+    metalness: 0.48,
+    roughness: 0.34,
   });
+  // Darker anodized recessed sliding track channels along sill, head, and transom
+  const trackMat = new THREE.MeshStandardMaterial({
+    color: 0x3b414a,
+    metalness: 0.54,
+    roughness: 0.38,
+  });
+
+  // Subtle diagonal reflection & lower-sill dust gradient on window panes
+  const winGlassCanvas = document.createElement('canvas');
+  winGlassCanvas.width = 256;
+  winGlassCanvas.height = 256;
+  const wgCtx = winGlassCanvas.getContext('2d');
+  wgCtx.clearRect(0, 0, 256, 256);
+  // Faint diagonal specular sheen band
+  const diagGrad = wgCtx.createLinearGradient(0, 0, 256, 256);
+  diagGrad.addColorStop(0.0, 'rgba(255, 253, 248, 0.10)');
+  diagGrad.addColorStop(0.28, 'rgba(255, 252, 244, 0.28)');
+  diagGrad.addColorStop(0.42, 'rgba(255, 252, 244, 0.04)');
+  diagGrad.addColorStop(0.68, 'rgba(248, 250, 255, 0.14)');
+  diagGrad.addColorStop(0.82, 'rgba(255, 255, 255, 0.02)');
+  diagGrad.addColorStop(1.0, 'rgba(255, 255, 255, 0.08)');
+  wgCtx.fillStyle = diagGrad;
+  wgCtx.fillRect(0, 0, 256, 256);
+  // Ultra-faint lower-sill dust haze
+  const dustGrad = wgCtx.createLinearGradient(0, 175, 0, 256);
+  dustGrad.addColorStop(0.0, 'rgba(232, 226, 214, 0.0)');
+  dustGrad.addColorStop(1.0, 'rgba(232, 226, 214, 0.22)');
+  wgCtx.fillStyle = dustGrad;
+  wgCtx.fillRect(0, 175, 256, 81);
+  const windowGlassTex = new THREE.CanvasTexture(winGlassCanvas);
+  windowGlassTex.colorSpace = THREE.SRGBColorSpace;
+
   const glassMat = qualityConfig.id === 'lite'
     ? new THREE.MeshStandardMaterial({
+        map: windowGlassTex,
         color: 0xffffff,
         transparent: true,
-        opacity: 0.08,
-        roughness: 0.06,
-        metalness: 0.04,
+        opacity: 0.42,
+        roughness: 0.07,
+        metalness: 0.06,
         side: THREE.DoubleSide,
         depthWrite: false,
       })
     : new THREE.MeshPhysicalMaterial({
+        map: windowGlassTex,
         color: 0xffffff,
         transparent: true,
-        opacity: 0.08,
+        opacity: 0.46,
         roughness: 0.06,
-        metalness: 0.04,
+        metalness: 0.05,
+        clearcoat: 0.65,
+        clearcoatRoughness: 0.08,
+        envMapIntensity: 0.85,
         side: THREE.DoubleSide,
+        depthWrite: false,
       });
 
   const bays = [
@@ -66,8 +104,8 @@ export async function buildWindowsAndSky(scene, loader, qualityConfig) {
   ];
 
   const winX = -halfW - 0.12;
-  const addFrameBar = (w, h, d, x, y, z) => {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), frameMat);
+  const addFrameBar = (w, h, d, x, y, z, mat = frameMat) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
     m.position.set(x, y, z);
     m.castShadow = true;
     m.receiveShadow = true;
@@ -85,9 +123,15 @@ export async function buildWindowsAndSky(scene, loader, qualityConfig) {
     addFrameBar(0.075, 0.055, bw, winX, transomY, zc);
     addFrameBar(0.06, winH, 0.048, winX, winMidY, zc);
 
+    // Darker recessed inner sliding track channels (sill, head, and transom rail)
+    addFrameBar(0.042, 0.020, bw - 0.06, winX + 0.022, windowSillY + 0.056, zc, trackMat);
+    addFrameBar(0.042, 0.018, bw - 0.06, winX + 0.022, windowTopY - 0.055, zc, trackMat);
+    addFrameBar(0.045, 0.016, bw - 0.06, winX + 0.024, transomY - 0.032, zc, trackMat);
+
     const pane = new THREE.Mesh(new THREE.PlaneGeometry(bw - 0.08, winH - 0.08), glassMat);
     pane.rotation.y = Math.PI / 2;
     pane.position.set(winX, winMidY, zc);
+    pane.castShadow = false;
     group.add(pane);
   });
 
@@ -183,22 +227,36 @@ export async function buildWindowsAndSky(scene, loader, qualityConfig) {
   }
 
   // 6. Softly Pleated Translucent Sheer Linen Curtains with Real Wind-Gust Cloth Physics
-  const curtainRailMat = new THREE.MeshStandardMaterial({ color: 0xc2c6cc, metalness: 0.58, roughness: 0.3 });
-  const curtainRail = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 8.2, 8), curtainRailMat);
-  curtainRail.rotation.x = Math.PI / 2;
-  curtainRail.position.set(-halfW + 0.08, windowTopY + 0.05, 0);
-  group.add(curtainRail);
+  // Slim anodized aluminum top curtain track + wall brackets + subtle glider rings
+  const curtainRailMat = new THREE.MeshStandardMaterial({ color: 0x8e959e, metalness: 0.62, roughness: 0.30 });
+  const curtainBracketMat = new THREE.MeshStandardMaterial({ color: 0x454b54, metalness: 0.58, roughness: 0.38 });
+  const trackY = windowTopY + 0.022;
+  const trackX = -halfW + 0.21;
+  const curtainTrack = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.022, 8.24), curtainRailMat);
+  curtainTrack.position.set(trackX, trackY, 0);
+  group.add(curtainTrack);
+  // Subtle underside track slot line
+  const trackSlot = new THREE.Mesh(new THREE.BoxGeometry(0.010, 0.008, 8.22), curtainBracketMat);
+  trackSlot.position.set(trackX, trackY - 0.012, 0);
+  group.add(trackSlot);
+  // Wall-mount brackets along the window wall
+  [-3.95, -2.02, 0.0, 2.02, 3.95].forEach((bz) => {
+    const brk = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.018, 0.026), curtainBracketMat);
+    brk.position.set(-halfW + 0.11, trackY + 0.004, bz);
+    group.add(brk);
+  });
 
   const curtainTex = createCurtainTexture();
   const curtainMat = new THREE.MeshStandardMaterial({
     map: curtainTex,
+    emissiveMap: curtainTex,
     color: 0xfbf8f2,
     emissive: new THREE.Color(LIGHTING_MODES[DEFAULT_LIGHTING_MODE].curtainGlowColor),
     emissiveIntensity: LIGHTING_MODES[DEFAULT_LIGHTING_MODE].curtainGlowIntensity,
-    roughness: 0.9,
+    roughness: 0.90,
     metalness: 0.0,
     transparent: true,
-    opacity: 0.72,
+    opacity: 0.77,
     side: THREE.DoubleSide,
     depthWrite: false,
   });
@@ -207,8 +265,8 @@ export async function buildWindowsAndSky(scene, loader, qualityConfig) {
   const curtains = [];
   curtainZs.forEach((cz, idx) => {
     const cw = idx === 0 || idx === 4 ? 0.46 : 0.56;
-    const ch = winH - 0.05;
-    const geo = new THREE.PlaneGeometry(cw, ch, 18, 24);
+    const ch = winH - 0.04;
+    const geo = new THREE.PlaneGeometry(cw, ch, 20, 24);
     const posArr = geo.attributes.position.array;
 
     const isTied = idx === 0 || idx === 4;
@@ -218,8 +276,17 @@ export async function buildWindowsAndSky(scene, loader, qualityConfig) {
       const yNorm = Math.max(0, (ch / 2 - by) / ch);
       const pinch = isTied ? 1.0 - 0.22 * Math.exp(-Math.pow((yNorm - 0.62) / 0.2, 2)) : 1.0;
       posArr[i] = bx * pinch;
-      const pleatZ = Math.sin((bx / cw) * Math.PI * 8.0) * 0.038 * (0.35 + 0.65 * yNorm);
+      const pleatZ = Math.sin((bx / cw) * Math.PI * 10.0) * 0.052 * (0.38 + 0.62 * yNorm);
       posArr[i + 2] = pleatZ;
+    }
+
+    // Small curtain glider hooks connecting top of panel to the track
+    const hookCount = isTied ? 4 : 5;
+    for (let h = 0; h < hookCount; h++) {
+      const hz = cz - cw * 0.42 + (cw * 0.84) * (h / (hookCount - 1));
+      const glider = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.022, 0.010), curtainBracketMat);
+      glider.position.set(trackX, trackY - 0.018, hz);
+      group.add(glider);
     }
     geo.computeVertexNormals();
 
@@ -332,12 +399,17 @@ export async function buildWindowsAndSky(scene, loader, qualityConfig) {
           cloudTint: '#ffcaa0',
           cloudShadow: '#8d6558',
         });
-        curtainMat.emissive.setHex(0xffa454);
-        curtainMat.emissiveIntensity = 0.22;
+        curtainMat.emissive.setHex(0xffb466);
+        curtainMat.emissiveIntensity = 0.46;
       } else {
         skyMat.map = createSkyTexture(preset);
-        curtainMat.emissive.setHex(preset.curtainGlowColor);
-        curtainMat.emissiveIntensity = isHigh ? 0.28 : preset.curtainGlowIntensity;
+        if (modeId === 'golden') {
+          curtainMat.emissive.setHex(0xffb466);
+          curtainMat.emissiveIntensity = 0.48;
+        } else {
+          curtainMat.emissive.setHex(preset.curtainGlowColor);
+          curtainMat.emissiveIntensity = isHigh ? 0.30 : preset.curtainGlowIntensity;
+        }
       }
       skyMat.needsUpdate = true;
       if (currentQuality.id === 'standard' || currentQuality.id === 'lite') {

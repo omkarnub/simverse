@@ -431,6 +431,64 @@ export async function buildChalkboardStage(scene, loader, qualityConfig) {
     group.add(chalk);
   });
 
+  // Soft reusable wall-contact shadow backing planes for upper-wall framed props
+  const makeWallShadowTex = (isRound = false) => {
+    const c = document.createElement('canvas');
+    c.width = 128;
+    c.height = 128;
+    const ctx = c.getContext('2d');
+    ctx.clearRect(0, 0, 128, 128);
+    if (isRound) {
+      const rg = ctx.createRadialGradient(64, 64, 34, 64, 64, 62);
+      rg.addColorStop(0.0, 'rgba(18, 14, 12, 0.44)');
+      rg.addColorStop(0.68, 'rgba(18, 14, 12, 0.26)');
+      rg.addColorStop(1.0, 'rgba(18, 14, 12, 0.0)');
+      ctx.fillStyle = rg;
+      ctx.fillRect(0, 0, 128, 128);
+    } else {
+      // Feathered rectangular drop shadow via layered soft strokes
+      ctx.fillStyle = 'rgba(18, 14, 12, 0.38)';
+      ctx.fillRect(14, 14, 100, 100);
+      for (let i = 1; i <= 12; i++) {
+        const alpha = (1 - i / 13) * 0.045;
+        ctx.strokeStyle = `rgba(18, 14, 12, ${alpha.toFixed(3)})`;
+        ctx.lineWidth = i * 2;
+        ctx.strokeRect(14, 14, 100, 100);
+      }
+    }
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  };
+  const rectWallShadowMat = new THREE.MeshBasicMaterial({
+    map: makeWallShadowTex(false),
+    transparent: true,
+    opacity: 0.72,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  });
+  const roundWallShadowMat = new THREE.MeshBasicMaterial({
+    map: makeWallShadowTex(true),
+    transparent: true,
+    opacity: 0.78,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  });
+  const addWallContactShadow = (w, h, x, y, dx = 0.02, dy = -0.024, isRound = false) => {
+    const sh = new THREE.Mesh(
+      new THREE.PlaneGeometry(w, h),
+      isRound ? roundWallShadowMat : rectWallShadowMat
+    );
+    sh.position.set(x + dx, y + dy, frontZ + 0.004);
+    sh.renderOrder = 1;
+    sh.userData.noMerge = true;
+    group.add(sh);
+  };
+
   // 2. Flanking Pinned-Paper Notice Boards (left: lab memos, right: messy lived-in Contributors corkboard + real 3D pushpins)
   const buildNoticeBoard = (x, variant) => {
     const nw = 1.18;
@@ -490,6 +548,7 @@ export async function buildChalkboardStage(scene, loader, qualityConfig) {
     }
     group.add(panel);
 
+    addWallContactShadow(nw + 0.18, nh + 0.18, x, boardY, 0.022, -0.026, false);
     addFrame(nw + 0.08, 0.04, 0.036, x, boardY + nh / 2 + 0.015, frontZ + 0.015);
     addFrame(nw + 0.08, 0.04, 0.036, x, boardY - nh / 2 - 0.015, frontZ + 0.015);
     addFrame(0.04, nh + 0.06, 0.036, x - nw / 2 - 0.018, boardY, frontZ + 0.015);
@@ -535,6 +594,7 @@ export async function buildChalkboardStage(scene, loader, qualityConfig) {
   spkGrilleTex.colorSpace = THREE.SRGBColorSpace;
   spkGrilleTex.anisotropy = 4;
 
+  addWallContactShadow(0.54, 0.42, 0, 2.66, 0.028, -0.032, false);
   const speakerBox = new THREE.Mesh(
     new THREE.BoxGeometry(0.42, 0.30, 0.14),
     new THREE.MeshStandardMaterial({ color: 0x6f553d, roughness: 0.60 })
@@ -551,6 +611,7 @@ export async function buildChalkboardStage(scene, loader, qualityConfig) {
   group.add(speakerGrille);
 
   // Framed English Engineering Mechanics Plaque above chalkboard
+  addWallContactShadow(0.94, 0.54, -1.35, 2.66, 0.018, -0.022, false);
   const calligTex = createCalligraphyTexture('MECHANICS', 'STATICS · KINEMATICS · KINETICS');
   const calligPanel = new THREE.Mesh(
     new THREE.PlaneGeometry(0.76, 0.36),
@@ -738,6 +799,27 @@ export async function buildChalkboardStage(scene, loader, qualityConfig) {
   group.add(clockHitMesh);
   group.userData.clockHitMesh = clockHitMesh;
 
+  addWallContactShadow(0.48, 0.48, 1.55, 2.67, 0.022, -0.026, true);
+  // Subtle diagonal glass reflection lens texture for wall clock face
+  const clkGlassCanvas = document.createElement('canvas');
+  clkGlassCanvas.width = 128;
+  clkGlassCanvas.height = 128;
+  const cgCtx = clkGlassCanvas.getContext('2d');
+  cgCtx.clearRect(0, 0, 128, 128);
+  const cgGrad = cgCtx.createLinearGradient(16, 12, 112, 116);
+  cgGrad.addColorStop(0.0, 'rgba(255, 255, 255, 0.0)');
+  cgGrad.addColorStop(0.24, 'rgba(255, 254, 248, 0.36)');
+  cgGrad.addColorStop(0.42, 'rgba(255, 254, 248, 0.06)');
+  cgGrad.addColorStop(0.62, 'rgba(245, 250, 255, 0.16)');
+  cgGrad.addColorStop(0.78, 'rgba(255, 255, 255, 0.0)');
+  cgGrad.addColorStop(1.0, 'rgba(255, 255, 255, 0.0)');
+  cgCtx.fillStyle = cgGrad;
+  cgCtx.beginPath();
+  cgCtx.arc(64, 64, 60, 0, Math.PI * 2);
+  cgCtx.fill();
+  const clkGlassTex = new THREE.CanvasTexture(clkGlassCanvas);
+  clkGlassTex.colorSpace = THREE.SRGBColorSpace;
+
   tasks.push(
     loader
       .createInstance('wall-clock.glb', {
@@ -746,7 +828,31 @@ export async function buildChalkboardStage(scene, loader, qualityConfig) {
         rotation: [0, Math.PI, 0],
         castShadow: true,
       })
-      .then((m) => group.add(m))
+      .then((m) => {
+        group.add(m);
+        m.updateMatrixWorld(true);
+        const box = new THREE.Box3().setFromObject(m);
+        const center = box.getCenter(new THREE.Vector3());
+        const size = box.getSize(new THREE.Vector3());
+        const glassRadius = Math.max(0.14, Math.min(size.x, size.y) * 0.44);
+        const clockGlass = new THREE.Mesh(
+          new THREE.CircleGeometry(glassRadius, 28),
+          new THREE.MeshPhysicalMaterial({
+            map: clkGlassTex,
+            color: 0xffffff,
+            transparent: true,
+            opacity: 0.62,
+            roughness: 0.07,
+            metalness: 0.04,
+            clearcoat: 1.0,
+            clearcoatRoughness: 0.06,
+            depthWrite: false,
+          })
+        );
+        clockGlass.position.set(center.x, center.y, box.max.z + 0.002);
+        clockGlass.userData.noMerge = true;
+        group.add(clockGlass);
+      })
       .catch(() => {})
   );
 

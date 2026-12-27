@@ -1386,19 +1386,54 @@ export function createCalligraphyTexture(title = 'MECHANICS', subtitle = 'STATIC
 export function createCurtainTexture() {
   const c = makeCanvas(256, 512);
   const ctx = c.getContext('2d');
-  ctx.fillStyle = '#f2ede4';
+
+  // Subtle vertical backlit gradient (slightly brighter middle, softly weighted top header & bottom hem)
+  const vGrad = ctx.createLinearGradient(0, 0, 0, 512);
+  vGrad.addColorStop(0.0, '#e3ddd2');
+  vGrad.addColorStop(0.07, '#f4efe6');
+  vGrad.addColorStop(0.55, '#f7f3eb');
+  vGrad.addColorStop(0.92, '#ece6da');
+  vGrad.addColorStop(1.0, '#ded7c9');
+  ctx.fillStyle = vGrad;
   ctx.fillRect(0, 0, 256, 512);
 
+  // Deeper asymmetric vertical pleat troughs + warm sunlit ridge crests
   for (let x = 0; x < 256; x++) {
-    const wave = Math.sin((x / 256) * Math.PI * 14);
-    const alpha = Math.max(0, -wave) * 0.22;
-    ctx.fillStyle = `rgba(70,68,64,${alpha})`;
-    ctx.fillRect(x, 0, 1, 512);
+    const u = x / 256;
+    const primary = Math.sin(u * Math.PI * 10);
+    const secondary = 0.28 * Math.sin(u * Math.PI * 20 + 0.65);
+    const fold = primary + secondary;
+    if (fold < 0) {
+      const trough = Math.min(1, -fold / 1.25);
+      const alpha = Math.pow(trough, 1.15) * 0.36;
+      ctx.fillStyle = `rgba(56,50,44,${alpha.toFixed(3)})`;
+      ctx.fillRect(x, 0, 1, 512);
+    } else {
+      const crest = Math.min(1, fold / 1.25);
+      const hiAlpha = Math.pow(crest, 1.4) * 0.22;
+      ctx.fillStyle = `rgba(255,252,244,${hiAlpha.toFixed(3)})`;
+      ctx.fillRect(x, 0, 1, 512);
+    }
   }
 
-  ctx.fillStyle = 'rgba(155,148,138,0.16)';
+  // Top header pinch-pleat tape & weighted bottom hem seam
+  ctx.fillStyle = 'rgba(72,66,58,0.16)';
+  ctx.fillRect(0, 0, 256, 22);
+  ctx.fillStyle = 'rgba(65,60,52,0.22)';
+  ctx.fillRect(0, 22, 256, 2);
+  ctx.fillStyle = 'rgba(65,60,52,0.18)';
+  ctx.fillRect(0, 488, 256, 2);
+  ctx.fillStyle = 'rgba(72,66,58,0.10)';
+  ctx.fillRect(0, 490, 256, 22);
+
+  // Fine sheer linen cross-weave
+  ctx.fillStyle = 'rgba(145,138,128,0.12)';
   for (let y = 0; y < 512; y += 3) {
     ctx.fillRect(0, y, 256, 1);
+  }
+  ctx.fillStyle = 'rgba(135,128,118,0.06)';
+  for (let x = 0; x < 256; x += 4) {
+    ctx.fillRect(x, 0, 1, 512);
   }
 
   const tex = new THREE.CanvasTexture(c);
