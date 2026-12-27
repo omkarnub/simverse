@@ -600,9 +600,26 @@ async function bootstrap() {
   }
 
   // 5. Start Render Loop ONLY after assets finish decoding
-  window.addEventListener('resize', () => engine.applySize());
+  const isCoarsePointer = window.matchMedia('(pointer: coarse)').matches;
+  let lastResizeW = window.innerWidth;
+  let lastResizeH = window.innerHeight;
+  let resizeTimer = null;
+  window.addEventListener('resize', () => {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    if (w === lastResizeW && Math.abs(h - lastResizeH) < 90) return;
+    lastResizeW = w;
+    lastResizeH = h;
+    window.clearTimeout(resizeTimer);
+    resizeTimer = window.setTimeout(() => engine.applySize(), 120);
+  });
   window.addEventListener('orientationchange', () => {
-    window.setTimeout(() => engine.applySize(), 120);
+    window.clearTimeout(resizeTimer);
+    resizeTimer = window.setTimeout(() => {
+      lastResizeW = window.innerWidth;
+      lastResizeH = window.innerHeight;
+      engine.applySize();
+    }, 120);
   });
   document.addEventListener('visibilitychange', () => ambientAudio.setPaused(document.hidden));
 
@@ -634,10 +651,12 @@ async function bootstrap() {
     const railProgress = cameraController.getRailProgress();
 
     // Update subtle bottom-right journey progress cue (zero DOM churn when idle)
-    const stopIdx = cameraController.currentStopIndex;
+    const stopIdx = cameraController.isViewingNoticeBoard ? -2 : cameraController.currentStopIndex;
     if (stopIdx !== lastProgressStopIdx) {
       lastProgressStopIdx = stopIdx;
-      if (railProgressLabel) railProgressLabel.textContent = formatStopLabel(stopIdx);
+      if (railProgressLabel) {
+        railProgressLabel.textContent = stopIdx === -2 ? 'CONTRIBUTORS' : formatStopLabel(stopIdx);
+      }
     }
     const fillScale = Math.max(1 / CINEMA_STOPS.length, Math.min(1, railProgress || 1 / CINEMA_STOPS.length));
     if (Math.abs(fillScale - lastProgressScale) >= 0.001) {
@@ -687,7 +706,7 @@ async function bootstrap() {
     // Act 3 (0.465 -> 0.91): Display right-side experiment typography beside the active 3D model
     let activeStop = null;
     if (!cameraController.isAnimating && railProgress >= 0.46 && railProgress <= 0.91) {
-      let bestDist = 0.024;
+      let bestDist = 0.025;
       for (const stop of TABLE_TOUR_STOPS) {
         const d = Math.abs(railProgress - stop.t);
         if (d < bestDist) {
@@ -707,7 +726,7 @@ async function bootstrap() {
     const focusDist = engine.camera.position.distanceTo(cameraController.currentTarget);
     let focusBlurTarget = 0.0;
     let focusCenterUv = null;
-    if (activeStop && !cameraController.isViewingNoticeBoard) {
+    if (activeStop && !cameraController.isViewingNoticeBoard && !isCoarsePointer) {
       focusBlurTarget = 0.76;
       _focusProjVec
         .set(activeStop.target[0] + 0.12, activeStop.target[1], activeStop.target[2] + 0.06)

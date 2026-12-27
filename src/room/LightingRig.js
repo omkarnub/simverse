@@ -296,8 +296,8 @@ export class LightingRig {
     this.corridorFill.visible = !isLite;
 
     this.boardFill.color.setHex(preset.boardFillColor);
-    this.boardFill.intensity = isLite ? 0 : preset.boardFillIntensity;
-    this.boardFill.visible = !isLite;
+    this.boardFill.intensity = isLite ? 0.18 : preset.boardFillIntensity;
+    this.boardFill.visible = true;
   }
 
 
@@ -308,7 +308,9 @@ export class LightingRig {
   updateTableStudioLight(activeSim, dt) {
     if (!this.tableStudioRim) return;
     const isLite = this.quality.id === 'lite';
-    const targetIntensity = !isLite && activeSim ? (this.modeId === 'morning' ? 0.56 : 0.64) : 0.0;
+    const targetIntensity = activeSim
+      ? (isLite ? 0.45 : (this.modeId === 'morning' ? 0.56 : 0.64))
+      : 0.0;
     const damp = 1 - Math.exp(-5.5 * dt);
 
     if (activeSim) {

@@ -10,7 +10,7 @@ export const QUALITY_PRESETS = {
     id: 'lite',
     label: 'Lite',
     description: 'Smooth 60fps on any device — clean bright daylight, zero post-processing overhead',
-    maxDpr: 1.75,
+    maxDpr: 2.0,
     antialias: true,
     shadows: false,
     shadowMapSize: 512,
@@ -18,7 +18,7 @@ export const QUALITY_PRESETS = {
     bloom: false,
     ao: false,
     filmGrain: false,
-    envIntensity: 0.38,
+    envIntensity: 0.46,
     propTier: 1,
     curtainWave: false,
   },
@@ -75,7 +75,9 @@ export function getSavedQuality() {
   } catch {
     // ignore storage errors
   }
-  const isMobile = typeof window !== 'undefined' && window.innerWidth <= 768;
+  const isMobile =
+    typeof window !== 'undefined' &&
+    (window.innerWidth <= 768 || window.matchMedia?.('(pointer: coarse)').matches);
   return isMobile ? 'lite' : 'standard';
 }
 

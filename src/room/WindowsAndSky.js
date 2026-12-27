@@ -263,7 +263,7 @@ export async function buildWindowsAndSky(scene, loader, qualityConfig) {
   }
 
   function applyStdSkyIfActive() {
-    if (currentQuality.id !== 'standard') return;
+    if (currentQuality.id !== 'standard' && currentQuality.id !== 'lite') return;
     const tex = currentModeId === 'morning' ? stdSkyTex.morning : stdSkyTex.golden;
     if (!tex) return;
     const rotY = currentModeId === 'morning' ? stdSkyRotY.morning : stdSkyRotY.golden;
@@ -273,7 +273,7 @@ export async function buildWindowsAndSky(scene, loader, qualityConfig) {
     skyDome.visible = false;
   }
 
-  if (currentQuality.id === 'standard') {
+  if (currentQuality.id === 'standard' || currentQuality.id === 'lite') {
     ensureStdSkyLoaded().then((ok) => {
       if (ok) applyStdSkyIfActive();
     });
@@ -307,14 +307,14 @@ export async function buildWindowsAndSky(scene, loader, qualityConfig) {
         curtainMat.emissiveIntensity = isHigh ? 0.28 : preset.curtainGlowIntensity;
       }
       skyMat.needsUpdate = true;
-      if (currentQuality.id === 'standard') {
+      if (currentQuality.id === 'standard' || currentQuality.id === 'lite') {
         applyStdSkyIfActive();
       }
     },
     setHdrSkyActive(active) {
       if (active) {
         skyDome.visible = false;
-      } else if (currentQuality.id === 'standard' && stdSkyTex.golden && stdSkyTex.morning) {
+      } else if ((currentQuality.id === 'standard' || currentQuality.id === 'lite') && stdSkyTex.golden && stdSkyTex.morning) {
         applyStdSkyIfActive();
       } else {
         skyDome.visible = true;
@@ -322,14 +322,10 @@ export async function buildWindowsAndSky(scene, loader, qualityConfig) {
     },
     applyQuality(q) {
       currentQuality = q;
-      if (q.id === 'standard') {
+      if (q.id === 'standard' || q.id === 'lite') {
         ensureStdSkyLoaded().then((ok) => {
           if (ok) applyStdSkyIfActive();
         });
-      } else if (q.id === 'lite') {
-        skyDome.visible = true;
-        scene.backgroundRotation.set(0, 0, 0);
-        scene.backgroundIntensity = 1.0;
       }
     },
     update(elapsed) {

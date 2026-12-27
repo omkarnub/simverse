@@ -5,10 +5,12 @@ export function createMobileIndex(onPick, rail) {
   const el = document.createElement('nav');
   el.className = 'm-index';
   el.setAttribute('aria-label', 'List of practicals');
-  el.innerHTML = '<h2>SimVerse Lab Register</h2><p>Engineering Mechanics</p>';
+  el.setAttribute('aria-hidden', 'true');
+  el.innerHTML = '<header class="m-index-head"><h2>SimVerse Lab Register</h2><p>Engineering Mechanics</p></header>';
   for (const sim of SIMS) {
     const b = document.createElement('button');
     b.type = 'button';
+    b.className = 'm-index-row';
     const num = document.createElement('b');
     num.textContent = sim.index;
     const name = document.createElement('span');
@@ -19,14 +21,64 @@ export function createMobileIndex(onPick, rail) {
     b.addEventListener('click', () => onPick(sim.id));
     el.append(b);
   }
-  // The rail listens for swipes on the canvas, so pass on swipes made over this panel
-  const forward = (type, handler) =>
-    el.addEventListener(type, (e) => {
-      if (el.scrollHeight <= el.clientHeight) handler.call(rail, e);
-    }, { passive: true });
-  forward('touchstart', rail.onTouchStart);
-  forward('touchmove', rail.onTouchMove);
-  forward('touchend', rail.onTouchEnd);
+
+  const nextBtn = document.createElement('button');
+  nextBtn.type = 'button';
+  nextBtn.className = 'm-index-continue';
+  nextBtn.textContent = 'Continue ↓';
+  nextBtn.addEventListener('click', () => {
+    if (SIMS[0]) onPick(SIMS[0].id);
+  });
+  el.append(nextBtn);
+
+  // Pass swipes over this panel to the rail when non-scrollable or swiping past scroll bounds
+  let lastY = null;
+  el.addEventListener(
+    'touchstart',
+    (e) => {
+      lastY = e.touches.length === 1 ? e.touches[0].clientY : null;
+      rail.onTouchStart(e);
+    },
+    { passive: true }
+  );
+  el.addEventListener(
+    'touchmove',
+    (e) => {
+      if (e.touches.length !== 1) {
+        lastY = null;
+        rail.onTouchMove(e);
+        return;
+      }
+      const currY = e.touches[0].clientY;
+      const dy = lastY === null ? 0 : lastY - currY;
+      lastY = currY;
+      const nonScrollable = el.scrollHeight <= el.clientHeight + 1;
+      const atTop = el.scrollTop <= 0 && dy < 0;
+      const atBottom = el.scrollTop + el.clientHeight >= el.scrollHeight - 1 && dy > 0;
+      if (nonScrollable || atTop || atBottom) {
+        rail.onTouchMove(e);
+      } else {
+        rail._lastTouchY = currY;
+      }
+    },
+    { passive: true }
+  );
+  el.addEventListener(
+    'touchend',
+    (e) => {
+      lastY = null;
+      rail.onTouchEnd(e);
+    },
+    { passive: true }
+  );
+  el.addEventListener(
+    'touchcancel',
+    (e) => {
+      lastY = null;
+      rail.onTouchCancel?.(e);
+    },
+    { passive: true }
+  );
   document.body.append(el);
 
   const small = window.matchMedia('(max-width: 768px), (max-height: 500px)');
@@ -36,5 +88,6 @@ export function createMobileIndex(onPick, rail) {
     if (next === shown) return;
     shown = next;
     el.classList.toggle('is-open', next);
+    el.setAttribute('aria-hidden', String(!next));
   };
 }

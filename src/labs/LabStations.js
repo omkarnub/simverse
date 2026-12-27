@@ -4,9 +4,10 @@ import { ROOM, getDeskPosition } from '../config/room.js';
 
 function createPlaqueTexture(index, title, isLive) {
   const c = document.createElement('canvas');
-  c.width = 256;
-  c.height = 96;
+  c.width = 512;
+  c.height = 192;
   const ctx = c.getContext('2d');
+  ctx.scale(2, 2);
 
   ctx.fillStyle = '#181c22';
   ctx.fillRect(0, 0, 256, 96);
@@ -24,6 +25,7 @@ function createPlaqueTexture(index, title, isLive) {
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
   return tex;
 }
 
@@ -132,6 +134,7 @@ function createGaugeFaceTexture() {
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
   return tex;
 }
 

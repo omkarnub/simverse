@@ -147,6 +147,8 @@ export class CameraController {
     this._wheelResetTs = 0;
     this._touchStartY = null;
     this._lastTouchY = null;
+    this._lastTouchTime = 0;
+    this._touchVelocity = 0;
     this._respPosB = new THREE.Vector3();
     this._respTargetB = new THREE.Vector3();
 
@@ -199,19 +201,19 @@ export class CameraController {
     }
 
     if (stop.id === 'board') {
-      // Pull back & widen FOV on portrait phones so the FULL SIMVERSE chalkboard fits cleanly inside screen
+      // Pull back moderately & widen FOV on portrait phones while staying in front of row 0 desks
       const portraitT = THREE.MathUtils.clamp((1.45 - aspect) / 0.98, 0, 1);
-      outPos.z = Math.min(4.25, outPos.z + portraitT * 2.85);
-      return THREE.MathUtils.clamp(THREE.MathUtils.lerp(stop.fov, fullHorizFov, 0.78), stop.fov, 72);
+      outPos.z = Math.min(-0.07, outPos.z + portraitT * 1.15);
+      return THREE.MathUtils.clamp(THREE.MathUtils.lerp(stop.fov, fullHorizFov, 0.78), stop.fov, 68);
     }
 
     const isTable = stopIndex >= 4 && stopIndex <= 12;
     if (isTable) {
       const portraitT = THREE.MathUtils.clamp((1.25 - aspect) / 0.78, 0, 1);
-      // Pull slightly back & nudge target down so the 3D apparatus sits cleanly above bottom mobile caption
-      outPos.z = Math.min(4.28, outPos.z + portraitT * 0.34);
-      outPos.y += portraitT * 0.08;
-      outTarget.y -= portraitT * 0.052;
+      // Pull slightly back & lift slightly so the 3D apparatus sits cleanly above bottom mobile caption
+      outPos.z = Math.min(4.28, outPos.z + portraitT * 0.28);
+      outPos.y += portraitT * 0.10;
+      outTarget.y -= portraitT * 0.02;
       return THREE.MathUtils.clamp(THREE.MathUtils.lerp(stop.fov, fullHorizFov, 0.62), stop.fov, 60);
     }
 
@@ -413,13 +415,23 @@ export class CameraController {
     };
 
     this.onTouchStart = (e) => {
-      if (!this.railEnabled || this.railLocked || e.touches.length !== 1) return;
+      if (!this.railEnabled || this.railLocked || e.touches.length !== 1) {
+        this._touchStartY = null;
+        this._lastTouchY = null;
+        this._touchVelocity = 0;
+        return;
+      }
       this._touchStartY = e.touches[0].clientY;
       this._lastTouchY = e.touches[0].clientY;
+      this._lastTouchTime = performance.now();
+      this._touchVelocity = 0;
     };
 
     this.onTouchMove = (e) => {
-      if (!this.railEnabled || this.railLocked || e.touches.length !== 1 || this._lastTouchY === null) return;
+      if (!this.railEnabled || this.railLocked || e.touches.length !== 1 || this._lastTouchY === null) {
+        if (e.touches.length !== 1) this._lastTouchY = null;
+        return;
+      }
       const currY = e.touches[0].clientY;
       const dy = this._lastTouchY - currY;
       this._lastTouchY = currY;
@@ -433,14 +445,33 @@ export class CameraController {
       this.isPausedMidway = false;
       this.isViewingNoticeBoard = false;
 
-      // Responsive 1:1 silky touch-drag scroll: ~1 natural swipe reaches the chalkboard cleanly
+      // Controlled silky touch-drag scroll with gentle inertial velocity tracking
+      const now = performance.now();
+      const dtMs = Math.max(8, now - this._lastTouchTime);
+      this._lastTouchTime = now;
       const norm = dy / Math.max(360, window.innerHeight * 0.78);
-      this.targetProgress = THREE.MathUtils.clamp(this.targetProgress + norm * 0.42, 0, 1);
+      const step = norm * 0.30;
+      this.targetProgress = THREE.MathUtils.clamp(this.targetProgress + step, 0, 1);
+      const instVel = step / (dtMs * 0.001);
+      this._touchVelocity = THREE.MathUtils.lerp(this._touchVelocity, instVel, 0.55);
     };
 
     this.onTouchEnd = () => {
+      const now = performance.now();
+      const stale = this._lastTouchTime > 0 && now - this._lastTouchTime > 120;
+      if (!stale && this.railEnabled && !this.railLocked && Math.abs(this._touchVelocity) > 0.02) {
+        const glide = THREE.MathUtils.clamp(this._touchVelocity * 0.22, -0.09, 0.09);
+        this.targetProgress = THREE.MathUtils.clamp(this.targetProgress + glide, 0, 1);
+      }
       this._touchStartY = null;
       this._lastTouchY = null;
+      this._touchVelocity = 0;
+    };
+
+    this.onTouchCancel = () => {
+      this._touchStartY = null;
+      this._lastTouchY = null;
+      this._touchVelocity = 0;
     };
 
     window.addEventListener('pointermove', this.onPointerMove, { passive: true });
@@ -449,6 +480,7 @@ export class CameraController {
     this.domElement.addEventListener('touchstart', this.onTouchStart, { passive: true });
     this.domElement.addEventListener('touchmove', this.onTouchMove, { passive: true });
     this.domElement.addEventListener('touchend', this.onTouchEnd, { passive: true });
+    this.domElement.addEventListener('touchcancel', this.onTouchCancel, { passive: true });
   }
 
   snapToIntroTop() {
@@ -641,7 +673,7 @@ export class CameraController {
     );
 
     if (Math.abs(this.camera.fov - targetFov) > 0.01) {
-      this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, targetFov, Math.min(1, dt * 8));
+      this.camera.fov = targetFov;
       this.camera.updateProjectionMatrix();
     }
 
@@ -656,6 +688,7 @@ export class CameraController {
     this.domElement.removeEventListener('touchstart', this.onTouchStart);
     this.domElement.removeEventListener('touchmove', this.onTouchMove);
     this.domElement.removeEventListener('touchend', this.onTouchEnd);
+    this.domElement.removeEventListener('touchcancel', this.onTouchCancel);
     this.controls.dispose();
   }
 }

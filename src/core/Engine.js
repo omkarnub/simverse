@@ -334,9 +334,16 @@ export class Engine {
     this.scene.environmentIntensity = qualityConfig.envIntensity;
 
     // -------------------------------------------------------------------------
-    // Standard-mode EffectComposer (UNTOUCHED pipeline for approved Standard look)
-    // -------------------------------------------------------------------------
+    // Standard / Lite EffectComposer
+    // - Standard: renderPass -> bloomPass -> gradePass -> outputPass (with MSAA)
+    // - Lite: renderPass -> gradePass -> outputPass (no bloom blur pyramid)
     this.composer = new EffectComposer(this.renderer);
+    const stdSamples = qualityConfig.id === 'standard'
+      ? Math.min(4, this.renderer.capabilities.maxSamples || 0)
+      : 0;
+    this.composer.renderTarget1.samples = stdSamples;
+    this.composer.renderTarget2.samples = stdSamples;
+
     this.renderPass = new RenderPass(this.scene, this.camera);
     this.bloomPass = new UnrealBloomPass(
       new THREE.Vector2(window.innerWidth, window.innerHeight),
@@ -347,7 +354,7 @@ export class Engine {
     this.bloomPass.enabled = !!qualityConfig.bloom;
 
     this.gradePass = new ShaderPass(PhotographicGradeShader);
-    this.gradePass.enabled = !!qualityConfig.bloom;
+    this.gradePass.enabled = qualityConfig.id === 'lite' || !!qualityConfig.bloom;
     this.outputPass = new OutputPass();
 
     this.composer.addPass(this.renderPass);
@@ -593,8 +600,17 @@ export class Engine {
       if (this.highGradePass) this.highGradePass.enabled = !!qualityConfig.lensEffects;
       if (this.highSmaaPass) this.highSmaaPass.enabled = !!qualityConfig.smaa;
     } else {
+      const stdSamples = qualityConfig.id === 'standard'
+        ? Math.min(4, this.renderer.capabilities.maxSamples || 0)
+        : 0;
+      if (this.composer.renderTarget1.samples !== stdSamples) {
+        this.composer.renderTarget1.samples = stdSamples;
+        this.composer.renderTarget2.samples = stdSamples;
+        this.composer.renderTarget1.dispose();
+        this.composer.renderTarget2.dispose();
+      }
       if (this.bloomPass) this.bloomPass.enabled = !!qualityConfig.bloom;
-      if (this.gradePass) this.gradePass.enabled = !!qualityConfig.bloom;
+      if (this.gradePass) this.gradePass.enabled = qualityConfig.id === 'lite' || !!qualityConfig.bloom;
       this.scene.environment = this.defaultEnvRT.texture;
     }
     this.applySize();
@@ -616,7 +632,7 @@ export class Engine {
       // Lite: cap total pixels too, so large or weak screens are not overloaded
       let dpr = Math.min(window.devicePixelRatio || 1, this.quality.maxDpr);
       if (this.quality.id === 'lite') {
-        dpr = Math.min(dpr, Math.sqrt(1600000 / (w * h))) * (this.liteScale || 1);
+        dpr = Math.min(dpr, Math.sqrt(2400000 / (w * h))) * (this.liteScale || 1);
       }
       this.renderer.setPixelRatio(dpr);
       this.renderer.setSize(w, h, false);
@@ -626,7 +642,7 @@ export class Engine {
     }
   }
 
-  // Lite only: drop resolution on slow devices, never below 70% of the target
+  // Lite only: drop resolution on slow devices (floor 85%), recover when fast
   adaptLite() {
     if (this.quality.id !== 'lite') return;
     const now = performance.now();
@@ -639,8 +655,11 @@ export class Engine {
     const avg = this._sum / this._n;
     this._sum = this._n = 0;
     const scale = this.liteScale || 1;
-    if (avg > 24 && scale > 0.7) {
-      this.liteScale = Math.max(0.7, scale - 0.15);
+    if (avg > 34 && scale > 0.85) {
+      this.liteScale = Math.max(0.85, scale - 0.08);
+      this.applySize();
+    } else if (avg < 18 && scale < 1.0) {
+      this.liteScale = Math.min(1.0, scale + 0.08);
       this.applySize();
     }
   }
@@ -649,7 +668,7 @@ export class Engine {
     this.adaptLite();
     if (this.quality.id === 'high' && this.highComposer) {
       this.highComposer.render();
-    } else if (this.quality.bloom) {
+    } else if (this.quality.bloom || this.gradePass?.enabled) {
       this.composer.render();
     } else {
       this.renderer.render(this.scene, this.camera);

@@ -45,13 +45,13 @@ export class ChalkboardWriter {
   constructor() {
     // 1. Pristine clean matte slate base texture (uploaded once)
     this.baseCanvas = document.createElement('canvas');
-    this.baseCanvas.width = 1024;
-    this.baseCanvas.height = 512;
-    this._paintCleanSlate(this.baseCanvas.getContext('2d'), 1024, 512);
+    this.baseCanvas.width = BOARD_W;
+    this.baseCanvas.height = BOARD_H;
+    this._paintCleanSlate(this.baseCanvas.getContext('2d'), BOARD_W, BOARD_H);
 
     this.baseTexture = new THREE.CanvasTexture(this.baseCanvas);
     this.baseTexture.colorSpace = THREE.SRGBColorSpace;
-    this.baseTexture.anisotropy = 8;
+    this.baseTexture.anisotropy = 16;
 
     // 2. Full 2048x1024 multi-color dry-chalk artwork texture (uploaded once, refreshed once when Caveat loads)
     this.artCanvas = document.createElement('canvas');
@@ -59,7 +59,7 @@ export class ChalkboardWriter {
     this.artCanvas.height = BOARD_H;
     this.artTexture = new THREE.CanvasTexture(this.artCanvas);
     this.artTexture.colorSpace = THREE.SRGBColorSpace;
-    this.artTexture.anisotropy = 8;
+    this.artTexture.anisotropy = 16;
 
     // 3. 1024x512 linear reveal-timestamp map (R channel encodes normalized draw time 0.01..0.98)
     this.revealCanvas = document.createElement('canvas');

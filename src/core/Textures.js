@@ -154,7 +154,7 @@ export function createWoodPanelTexture(baseHex = '#6c482e', accentHex = '#5b3b24
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.ClampToEdgeWrapping;
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
+  tex.anisotropy = 8;
   return tex;
 }
 
@@ -227,7 +227,7 @@ export function createWallPlasterTextures() {
     const t = new THREE.CanvasTexture(canvas);
     t.wrapS = THREE.RepeatWrapping;
     t.wrapT = THREE.ClampToEdgeWrapping;
-    t.anisotropy = 4;
+    t.anisotropy = 8;
     if (isSRGB) t.colorSpace = THREE.SRGBColorSpace;
     return t;
   };
@@ -304,7 +304,7 @@ export function createCeilingTileTextures() {
     t.wrapS = THREE.RepeatWrapping;
     t.wrapT = THREE.RepeatWrapping;
     t.repeat.set(4.8, 5.6);
-    t.anisotropy = 6;
+    t.anisotropy = 8;
     if (isSRGB) t.colorSpace = THREE.SRGBColorSpace;
     return t;
   };
@@ -604,7 +604,7 @@ export function createNoticeBoardTexture(variant = 'right') {
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
+  tex.anisotropy = 8;
   return tex;
 }
 
@@ -1255,11 +1255,11 @@ export function createContributorsBoardTexture() {
 
     // 8. Small crisp card pinned crookedly near bottom-right corner
     drawContributorNote({
-      x: 1495,
-      y: 1755,
+      x: 1515,
+      y: 1710,
       w: 560,
-      h: 270,
-      rot: -0.118,
+      h: 255,
+      rot: -0.088,
       bg: '#f5efe4',
       name: 'KARTIK GUPTA',
       caption: 'icr slider crank mechanism',
@@ -1267,17 +1267,17 @@ export function createContributorsBoardTexture() {
       ruled: true,
       dogEar: true,
       doodleUnderline: true,
-      nameSize: 76,
+      nameSize: 74,
       inkColor: '#1d242d',
     });
 
-    // 9. Guiding Faculty — distinctive warm cream slip tucked bottom-center
+    // 9. Guiding Faculty — distinctive warm cream slip tucked bottom-center (clear of Kartik!)
     drawContributorNote({
-      x: 1035,
-      y: 1855,
-      w: 630,
-      h: 215,
-      rot: 0.024,
+      x: 945,
+      y: 1875,
+      w: 590,
+      h: 210,
+      rot: 0.022,
       bg: '#f6eed7',
       name: 'AVINASH CHAVAN',
       caption: 'guiding faculty · dept. of engineering mechanics',
@@ -1286,7 +1286,7 @@ export function createContributorsBoardTexture() {
       crease: true,
       doodleUnderline: true,
       tapeCorner: 'left',
-      nameSize: 72,
+      nameSize: 70,
       inkColor: '#1b2430',
     });
 
@@ -1396,6 +1396,7 @@ export function createCurtainTexture() {
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
   return tex;
 }
 
@@ -1584,6 +1585,6 @@ export function createBackBoardTexture() {
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
+  tex.anisotropy = 8;
   return tex;
 }

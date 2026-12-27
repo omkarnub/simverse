@@ -273,6 +273,11 @@ export class ModelLoader {
             mat.needsUpdate = true;
           }
         }
+
+        if (mat.map) mat.map.anisotropy = 8;
+        if (mat.roughnessMap) mat.roughnessMap.anisotropy = 8;
+        if (mat.bumpMap) mat.bumpMap.anisotropy = 8;
+        if (mat.normalMap) mat.normalMap.anisotropy = 8;
       });
     });
   }
