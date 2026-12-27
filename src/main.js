@@ -34,7 +34,21 @@ if (typeof window !== 'undefined') {
   });
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {
-      navigator.serviceWorker.register('/sw.js').catch(() => {});
+      navigator.serviceWorker
+        .register('/sw.js')
+        .then(() => navigator.serviceWorker.ready)
+        .then(() => {
+          // Warm-cache active Vite JS/CSS, GSAP & Google Fonts through the SW on the very first visit
+          const warmUrls = new Set(['/']);
+          document.querySelectorAll('script[src], link[rel="stylesheet"][href]').forEach((el) => {
+            const u = el.getAttribute('src') || el.getAttribute('href');
+            if (u) warmUrls.add(u);
+          });
+          warmUrls.forEach((u) => {
+            fetch(u, { credentials: 'same-origin' }).catch(() => {});
+          });
+        })
+        .catch(() => {});
     });
   }
 }

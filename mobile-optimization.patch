@@ -1,5 +1,5 @@
 diff --git a/index.html b/index.html
-index 9230776..6572444 100644
+index 9230776..8b60627 100644
 --- a/index.html
 +++ b/index.html
 @@ -3,10 +3,16 @@
@@ -20,6 +20,15 @@ index 9230776..6572444 100644
    <meta property="og:title" content="SimVerse — Virtual Engineering Mechanics Classroom" />
    <meta property="og:description" content="Walk into an interactive 3D Engineering Mechanics classroom with 9 virtual lab stations." />
    <meta property="og:type" content="website" />
+@@ -19,7 +25,7 @@
+     href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600;700&family=Cinzel:wght@400..900&family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Patrick+Hand&display=swap"
+     rel="stylesheet"
+   />
+-  <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
++  <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js" crossorigin="anonymous"></script>
+   <link rel="stylesheet" href="./src/styles/main.css" />
+ </head>
+ <body class="is-locked">
 @@ -105,6 +111,11 @@
          <div class="top-menu-row">
            <a href="#" class="top-menu-link" id="menu-contributors-link">Contributors</a>
@@ -811,10 +820,10 @@ index e4cb7ce..dbafe11 100644
    };
  }
 diff --git a/src/main.js b/src/main.js
-index 38ad983..bbfd8f4 100644
+index 38ad983..9426ad0 100644
 --- a/src/main.js
 +++ b/src/main.js
-@@ -23,6 +23,22 @@ import { buildClassroomFurniture } from './room/ClassroomFurniture.js';
+@@ -23,6 +23,36 @@ import { buildClassroomFurniture } from './room/ClassroomFurniture.js';
  import { buildLabStations } from './labs/LabStations.js';
  import { Preloader } from './ui/Preloader.js';
  
@@ -829,7 +838,21 @@ index 38ad983..bbfd8f4 100644
 +  });
 +  if ('serviceWorker' in navigator) {
 +    window.addEventListener('load', () => {
-+      navigator.serviceWorker.register('/sw.js').catch(() => {});
++      navigator.serviceWorker
++        .register('/sw.js')
++        .then(() => navigator.serviceWorker.ready)
++        .then(() => {
++          // Warm-cache active Vite JS/CSS, GSAP & Google Fonts through the SW on the very first visit
++          const warmUrls = new Set(['/']);
++          document.querySelectorAll('script[src], link[rel="stylesheet"][href]').forEach((el) => {
++            const u = el.getAttribute('src') || el.getAttribute('href');
++            if (u) warmUrls.add(u);
++          });
++          warmUrls.forEach((u) => {
++            fetch(u, { credentials: 'same-origin' }).catch(() => {});
++          });
++        })
++        .catch(() => {});
 +    });
 +  }
 +}
@@ -837,7 +860,7 @@ index 38ad983..bbfd8f4 100644
  async function bootstrap() {
    const canvas = document.getElementById('classroom-canvas');
    if (!canvas) return;
-@@ -49,18 +65,51 @@ async function bootstrap() {
+@@ -49,18 +79,51 @@ async function bootstrap() {
    }
    const cameraController = new CameraController(engine.camera, canvas);
    cameraController.snapToIntroTop();
@@ -897,7 +920,7 @@ index 38ad983..bbfd8f4 100644
    const labStations = buildLabStations(engine.scene);
  
    let windowsAndSky = null;
-@@ -71,6 +120,7 @@ async function bootstrap() {
+@@ -71,6 +134,7 @@ async function bootstrap() {
      roomShell.applyHighModeLook(isHigh, currentLightingId);
  
      if (isHigh) {
@@ -905,7 +928,7 @@ index 38ad983..bbfd8f4 100644
        volumetricSun.setActive(true);
        volumetricSun.applyLighting(currentLightingId, lightingRig.sun.position, lightingRig.sun.target.position);
        try {
-@@ -111,12 +161,12 @@ async function bootstrap() {
+@@ -111,12 +175,12 @@ async function bootstrap() {
        }
      } else {
        roomShell.setBakedShellActive(false);
@@ -924,7 +947,7 @@ index 38ad983..bbfd8f4 100644
        classroomFurniture?.syncHighModels?.(false);
        windowsAndSky?.setHdrSkyActive(false);
      }
-@@ -127,6 +177,7 @@ async function bootstrap() {
+@@ -127,6 +191,7 @@ async function bootstrap() {
      currentQualityId = nextId;
      saveQuality(nextId);
      const nextCfg = QUALITY_PRESETS[nextId];
@@ -932,7 +955,7 @@ index 38ad983..bbfd8f4 100644
      engine.applyQuality(nextCfg);
      lightingRig.applyQuality(nextCfg);
      windowsAndSky?.applyQuality(nextCfg);
-@@ -149,6 +200,7 @@ async function bootstrap() {
+@@ -149,6 +214,7 @@ async function bootstrap() {
        .playQualityTransition(nextCfg.label, async () => {
          currentLightingId = nextLightingId;
          if (currentQualityId === 'high') {
@@ -940,7 +963,7 @@ index 38ad983..bbfd8f4 100644
            await Promise.all([
              highModeShell.ensureModeAssets(currentLightingId),
              reflectionProbes.ensureModeProbes(currentLightingId),
-@@ -157,13 +209,13 @@ async function bootstrap() {
+@@ -157,13 +223,13 @@ async function bootstrap() {
          lightingRig.applyMode(currentLightingId);
          windowsAndSky?.applyLighting(currentLightingId);
          roomShell.applyHighModeLook(currentQualityId === 'high', currentLightingId);
@@ -960,7 +983,7 @@ index 38ad983..bbfd8f4 100644
            engine.resetTemporalAccumulation();
          }
        })
-@@ -185,7 +237,80 @@ async function bootstrap() {
+@@ -185,7 +251,80 @@ async function bootstrap() {
    const rateStars = Array.from(document.querySelectorAll('.rate-star[data-star]'));
    const rateStatus = document.getElementById('rate-status');
    const menuContributorsLink = document.getElementById('menu-contributors-link');
@@ -1041,7 +1064,7 @@ index 38ad983..bbfd8f4 100644
    const creditsCloseLink = document.getElementById('credits-close-link');
  
    let menuOpen = false;
-@@ -645,8 +770,11 @@ async function bootstrap() {
+@@ -645,8 +784,11 @@ async function bootstrap() {
      roomShell.update(dt);
      chalkboardWriter?.update(dt);
      windowsAndSky?.update(elapsed);
@@ -1055,7 +1078,7 @@ index 38ad983..bbfd8f4 100644
  
      const railProgress = cameraController.getRailProgress();
  
-@@ -719,8 +847,8 @@ async function bootstrap() {
+@@ -719,8 +861,8 @@ async function bootstrap() {
      lightingRig.updateTableStudioLight(activeStop ? activeStop.sim : null, dt);
  
      if (currentQualityId === 'high') {
@@ -1066,7 +1089,7 @@ index 38ad983..bbfd8f4 100644
      }
  
      const focusDist = engine.camera.position.distanceTo(cameraController.currentTarget);
-@@ -809,6 +937,7 @@ async function bootstrap() {
+@@ -809,6 +951,7 @@ async function bootstrap() {
    canvas.addEventListener(
      'pointermove',
      (e) => {
@@ -1074,7 +1097,7 @@ index 38ad983..bbfd8f4 100644
        const now = performance.now();
        if (now - lastHoverRaycastTs < 60) return;
        lastHoverRaycastTs = now;
-@@ -873,7 +1002,16 @@ async function bootstrap() {
+@@ -873,7 +1016,16 @@ async function bootstrap() {
            teacherRegister.leftHighlight,
            teacherRegister.rightHighlight,
          ]
