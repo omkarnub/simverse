@@ -1,14 +1,15 @@
 /**
- * GlyphMound Voice Visualizer (vanilla JS Canvas 2D port).
- * Renders a shimmering white monospace glyph sand-pile directly inside the
- * unified frosted-glass composer prompt box, reacting smoothly to live mic RMS
- * energy (when available) or organic speech pulses.
+ * GlyphMound Voice Visualizer + Glyph-to-Word Crystallizer (vanilla JS Canvas 2D).
+ * Renders the shimmering white monospace ASCII sand-pile inside the unified
+ * frosted-glass prompt box and materializes each newly spoken word directly
+ * out of the same ASCII glyph tiers.
  */
 
 const TIER_FAINT = ".,:;~-=+'";
 const TIER_LOW = "()/|1?ijltfrxvnuczj";
 const TIER_MID = "JUYXCLQ0Zmwqpdbkhao";
 const TIER_HIGH = "*#%&8$BMW@";
+const GLYPH_POOL = TIER_LOW + TIER_MID + TIER_HIGH;
 
 const hn = (a, b, c) => {
   const s = Math.sin(a * 12.9898 + b * 78.233 + c * 37.719) * 43758.5453;
@@ -23,6 +24,59 @@ const smooth = (v) => {
 function pickChar(v) {
   const tier = v < 0.12 ? TIER_FAINT : v < 0.38 ? TIER_LOW : v < 0.62 ? TIER_MID : TIER_HIGH;
   return tier[(Math.random() * tier.length) | 0];
+}
+
+/**
+ * Materializes a spoken word out of the shimmering ASCII glyphs into crisp white text.
+ */
+export function animateWordFromGlyphs(el, word, delayMs = 0) {
+  const target = String(word || '');
+  el.dataset.targetWord = target;
+  if (!target) {
+    el.textContent = '';
+    return;
+  }
+
+  const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  if (reduced) {
+    el.textContent = target;
+    return;
+  }
+
+  const startMs = performance.now() + delayMs;
+  const durationMs = Math.min(260, 120 + target.length * 16);
+
+  // Show initial glyph form immediately so it visibly emerges from the mound
+  let initStr = '';
+  for (let i = 0; i < target.length; i++) {
+    initStr += GLYPH_POOL[(Math.random() * GLYPH_POOL.length) | 0];
+  }
+  el.textContent = initStr;
+  el.classList.add('is-morphing');
+
+  const step = (now) => {
+    // Abort if element was removed or replaced with a different word
+    if (!el.isConnected || el.dataset.targetWord !== target) return;
+    if (now < startMs) {
+      requestAnimationFrame(step);
+      return;
+    }
+    const p = clamp01((now - startMs) / durationMs);
+    if (p >= 1) {
+      el.textContent = target;
+      el.classList.remove('is-morphing');
+      return;
+    }
+    const settled = Math.floor(p * target.length);
+    let out = target.slice(0, settled);
+    for (let i = settled; i < target.length; i++) {
+      out += GLYPH_POOL[(Math.random() * GLYPH_POOL.length) | 0];
+    }
+    el.textContent = out;
+    requestAnimationFrame(step);
+  };
+
+  requestAnimationFrame(step);
 }
 
 export function createGlyphMoundCanvas(canvas, hostEl) {
@@ -56,19 +110,19 @@ export function createGlyphMoundCanvas(canvas, hostEl) {
   const ro = new ResizeObserver(resize);
   ro.observe(hostEl || canvas);
 
-  // Center slightly left of the stop button so glyphs never collide with it
-  const moundCentre = (t) => w * (0.46 + 0.04 * Math.sin(t * 0.9) + 0.025 * Math.sin(t * 2.3 + 1));
+  // Center in the clear zone left of the Stop + Send buttons
+  const moundCentre = (t) => w * (0.38 + 0.045 * Math.sin(t * 0.9) + 0.025 * Math.sin(t * 2.3 + 1));
 
   const shape = (x, t, still) => {
-    const c = still ? w * 0.46 : moundCentre(t);
-    const dx = Math.abs(x - c) / (w * 0.34);
+    const c = still ? w * 0.38 : moundCentre(t);
+    const dx = Math.abs(x - c) / (w * 0.32);
     const tri = dx < 1 ? (1 - dx) ** 1.15 : 0;
-    const gau = Math.exp(-(((x - c) / (w * 0.15)) ** 2));
-    const so = still ? w * 0.08 : w * 0.095 * Math.sin(t * 1.3 + 1);
-    const sec = 0.30 * Math.exp(-(((x - c - so) / (w * 0.062)) ** 2));
-    const so2 = still ? -w * 0.11 : -w * 0.13 * Math.sin(t * 0.7 + 2);
-    const third = still ? 0 : 0.24 * Math.max(0, Math.sin(t * 1.9)) * Math.exp(-(((x - c - so2) / (w * 0.052)) ** 2));
-    const energyScale = 0.58 + smoothEnergy * 0.65;
+    const gau = Math.exp(-(((x - c) / (w * 0.145)) ** 2));
+    const so = still ? w * 0.075 : w * 0.09 * Math.sin(t * 1.3 + 1);
+    const sec = 0.30 * Math.exp(-(((x - c - so) / (w * 0.06)) ** 2));
+    const so2 = still ? -w * 0.10 : -w * 0.12 * Math.sin(t * 0.7 + 2);
+    const third = still ? 0 : 0.24 * Math.max(0, Math.sin(t * 1.9)) * Math.exp(-(((x - c - so2) / (w * 0.05)) ** 2));
+    const energyScale = 0.56 + smoothEnergy * 0.68;
     const loud = still
       ? 1
       : energyScale * (0.76 + 0.20 * (0.5 + 0.5 * Math.sin(t * 8.3)) * (0.5 + 0.5 * Math.sin(t * 2.9 + 1)) + 0.08 * Math.sin(t * 11.3 + x * 0.035));
@@ -86,9 +140,8 @@ export function createGlyphMoundCanvas(canvas, hostEl) {
     last = now;
     clock += dt;
 
-    // Smoothly track live audio energy and gently decay toward idle shimmer
     smoothEnergy += (targetEnergy - smoothEnergy) * Math.min(1, dt * 14);
-    targetEnergy = Math.max(0.22, targetEnergy - dt * 1.1);
+    targetEnergy = Math.max(0.20, targetEnergy - dt * 1.15);
 
     const targetEnv = active ? 1 : 0;
     env += (targetEnv - env) * Math.min(1, dt * (active ? 5.2 : 8.5));
@@ -102,29 +155,29 @@ export function createGlyphMoundCanvas(canvas, hostEl) {
     const still = mqReduce.matches;
     const base = h - 4;
     const cw = 5.4;
-    const rh = 7.4;
-    // Leave clean breathing room on left (10px) and right (46px for stop button)
-    const usableW = Math.max(60, w - 56);
+    const rh = 7.2;
+    // Leave 92px on the right so glyphs never touch Stop + Send buttons
+    const rightLimit = w - 92;
+    const usableW = Math.max(60, rightLimit - 10);
     const cols = Math.floor(usableW / cw);
     const x0 = 10;
-    const maxPeakH = Math.max(24, h - 10);
-    const rows = Math.max(4, Math.min(9, Math.floor((h - 6) / rh)));
+    const maxPeakH = Math.max(22, h - 8);
+    const rows = Math.max(4, Math.min(9, Math.floor((h - 4) / rh)));
     if (chars.length !== cols * rows) chars = new Array(cols * rows).fill('');
 
     ctx.font = '500 7.6px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    const c = still ? w * 0.46 : moundCentre(clock);
+    const c = still ? w * 0.38 : moundCentre(clock);
     const eSmooth = smooth(env);
 
     for (let ci = 0; ci < cols; ci++) {
       const x = x0 + (ci + 0.5) * cw;
-      // Softly taper near right edge so glyphs never touch the Stop button
-      const rightFade = clamp01((w - 44 - x) / 28);
+      const rightFade = clamp01((rightLimit - x) / 26);
       if (rightFade <= 0.02) continue;
 
       const hp = eSmooth * maxPeakH * shape(x, clock, still) * rightFade;
-      const floor = eSmooth * Math.exp(-(((x - c) / (w * 0.34)) ** 8)) * rightFade;
+      const floor = eSmooth * Math.exp(-(((x - c) / (w * 0.32)) ** 8)) * rightFade;
 
       for (let r = 0; r < rows; r++) {
         const yc = r * rh + rh / 2;
@@ -133,7 +186,7 @@ export function createGlyphMoundCanvas(canvas, hostEl) {
         if (r === 0 && floor > 0.2) lv = Math.max(lv, 0.18 + 0.28 * floor);
         let alpha;
         if (lv < 0) {
-          if (d < -10 || still || Math.abs(x - c) > w * 0.34) continue;
+          if (d < -10 || still || Math.abs(x - c) > w * 0.32) continue;
           const idx = ci * rows + r;
           const seed = Math.sin(idx * 12.9898 + Math.floor(clock * 9) * 78.233) * 43758.5453;
           if (seed - Math.floor(seed) > 0.10 * eSmooth) continue;
@@ -167,7 +220,7 @@ export function createGlyphMoundCanvas(canvas, hostEl) {
     start() {
       active = true;
       last = performance.now();
-      targetEnergy = 0.45;
+      targetEnergy = 0.38;
       resize();
       if (!raf) raf = requestAnimationFrame(tick);
     },

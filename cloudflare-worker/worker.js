@@ -313,7 +313,7 @@ export default {
               role: 'user',
               parts: [
                 {
-                  text: "Transcribe the spoken audio verbatim in English (Engineering Mechanics / SimVerse virtual classroom context). Return ONLY the plain transcribed text with no quotes, labels, timestamps, or commentary. If the audio is silent or unintelligible, return an empty string.",
+                  text: "Transcribe ONLY clear, audible human speech in this audio verbatim in English. Return ONLY the exact spoken words with no quotes, labels, timestamps, or commentary. CRITICAL: If the audio is silent, faint background noise, breathing, mic clicks, or unintelligible, return an empty string and NEVER guess, invent, or hallucinate any words.",
                 },
                 {
                   inline_data: {

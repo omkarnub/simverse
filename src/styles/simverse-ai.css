@@ -711,6 +711,14 @@
   display: inline-block;
   flex: 0 0 auto;
   animation: svai-word-in 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+  transition: color 0.16s ease;
+}
+
+.svai-live-word.is-morphing {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.78);
+  text-shadow: 0 0 8px rgba(255, 255, 255, 0.45);
 }
 
 @keyframes svai-word-in {
@@ -763,30 +771,41 @@
   pointer-events: none;
 }
 
-.svai-voice-stop {
+.svai-voice-actions {
   position: absolute;
   right: 10px;
   bottom: 10px;
   z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.svai-voice-stop,
+.svai-voice-send {
   width: 34px;
   height: 34px;
   border-radius: 11px;
-  border: 1px solid rgba(255, 255, 255, 0.28);
-  background: rgba(255, 255, 255, 0.16);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
   display: grid;
   place-items: center;
   cursor: pointer;
-  transition: background 0.15s ease, border-color 0.15s ease, transform 0.14s ease;
+  transition: background 0.15s ease, border-color 0.15s ease, transform 0.14s ease, opacity 0.15s ease;
+}
+
+.svai-voice-stop {
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  background: rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
 }
 
 .svai-voice-stop:hover {
-  background: rgba(255, 255, 255, 0.28);
-  border-color: rgba(255, 255, 255, 0.50);
+  background: rgba(255, 255, 255, 0.24);
+  border-color: rgba(255, 255, 255, 0.48);
 }
 
-.svai-voice-stop:active {
+.svai-voice-stop:active,
+.svai-voice-send:active {
   transform: scale(0.92);
 }
 
@@ -795,6 +814,16 @@
   height: 10px;
   border-radius: 2.5px;
   background: #ffffff;
+}
+
+.svai-voice-send {
+  border: 1px solid #ffffff;
+  background: #ffffff;
+  color: #09090b;
+}
+
+.svai-voice-send:hover {
+  background: rgba(255, 255, 255, 0.88);
 }
 
 @media (prefers-reduced-motion: reduce) {
