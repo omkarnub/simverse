@@ -85,6 +85,32 @@ function smootherstep(x) {
 
 const MAX_STOP_U = CINEMA_STOPS.length - 1;
 
+/**
+ * Desk-to-desk "steadicam": the gaze turns to the next desk first, the camera
+ * walks after it in one unbroken move, and both come to rest together.
+ */
+const STEADICAM = {
+  delay: 0.14,     // fraction of the move the body waits behind the gaze
+  gazeDone: 0.74,  // fraction of the move by which the gaze has arrived
+  pullPerM: 0.14,  // gentle step back per metre travelled
+  pullMax: 0.38,
+  rise: 0.07,      // metres
+};
+
+const isTableIndex = (i) => i >= 4 && i <= 12;
+
+/** Pose at linear time p (0..1) between two desk poses. One continuous move, no cuts. */
+function sampleSteadicam(posA, posB, tgtA, tgtB, p, outPos, outTarget) {
+  const body = smootherstep((p - STEADICAM.delay) / (1 - STEADICAM.delay));
+  const bell = Math.sin(Math.PI * body) ** 2;
+  const dist = Math.hypot(tgtB.x - tgtA.x, tgtB.z - tgtA.z);
+
+  outTarget.lerpVectors(tgtA, tgtB, smootherstep(p / STEADICAM.gazeDone));
+  outPos.lerpVectors(posA, posB, body);
+  outPos.y += STEADICAM.rise * bell;
+  outPos.z = Math.min(4.45, outPos.z + Math.min(STEADICAM.pullMax, STEADICAM.pullPerM * dist) * bell);
+}
+
 function chapterUToRailT(u) {
   const clamped = THREE.MathUtils.clamp(u, 0, MAX_STOP_U);
   const i0 = Math.floor(clamped);
@@ -182,6 +208,12 @@ export class CameraController {
     this._touchVelocity = 0;
     this._respPosB = new THREE.Vector3();
     this._respTargetB = new THREE.Vector3();
+    this._isDeskArc = false;
+    // Leftover offset when the user takes over mid-flight (eased away, never snapped)
+    this._needsHandoff = false;
+    this._handoffPos = new THREE.Vector3();
+    this._handoffTarget = new THREE.Vector3();
+    this._handoffFov = 0;
 
     this.prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -192,6 +224,11 @@ export class CameraController {
   _canStepNow() {
     if (!this.railEnabled || this.railLocked || this.isAnimating) return false;
     return performance.now() >= this.cooldownUntil;
+  }
+
+  _isRestingOnDesk() {
+    return !this.prefersReducedMotion && isTableIndex(this.currentStopIndex)
+      && Math.abs(this.smoothU - this.currentStopIndex) < 0.02;
   }
 
   stepBy(delta) {
@@ -254,9 +291,19 @@ export class CameraController {
     return THREE.MathUtils.clamp(THREE.MathUtils.lerp(stop.fov, fullHorizFov, 0.74), stop.fov, 72);
   }
 
+  _clearHandoff() {
+    this._needsHandoff = false;
+    this._handoffPos.set(0, 0, 0);
+    this._handoffTarget.set(0, 0, 0);
+    this._handoffFov = 0;
+  }
+
   goToStopIndex(stopIndex, customDuration = null, onComplete = null) {
+    this._clearHandoff();
     const idx = THREE.MathUtils.clamp(stopIndex, 0, CINEMA_STOPS.length - 1);
     const stop = CINEMA_STOPS[idx];
+    const deskMove = !this.prefersReducedMotion && idx !== this.currentStopIndex
+      && isTableIndex(this.currentStopIndex) && isTableIndex(idx);
     this.currentStopIndex = idx;
 
     this.isIntroHold = false;
@@ -280,6 +327,11 @@ export class CameraController {
     this.animMode = 'smoother';
     this.animElapsed = 0;
     this.animDuration = this.prefersReducedMotion ? 0.01 : (customDuration ?? stop.duration ?? 1.20);
+    this._isDeskArc = deskMove;
+    if (deskMove) {
+      const dist = this.startPos.distanceTo(this.endPos);
+      this.animDuration = THREE.MathUtils.clamp(1.45 + 0.22 * dist, 1.7, 2.2);
+    }
     this.isAnimating = true;
     this._onAnimComplete = () => {
       this.smoothProgress = stop.t;
@@ -369,6 +421,7 @@ export class CameraController {
     this.syncRailDuringAnim = false;
 
     this.animMode = 'smoother';
+    this._isDeskArc = false;
     this.animElapsed = 0;
     this.animDuration = this.prefersReducedMotion ? 0.01 : duration;
     this.isAnimating = true;
@@ -414,6 +467,7 @@ export class CameraController {
     this.syncRailDuringAnim = false;
 
     this.animMode = 'smoother';
+    this._isDeskArc = false;
     this.animElapsed = 0;
     this.animDuration = this.prefersReducedMotion ? 0.01 : duration;
     this.isAnimating = true;
@@ -472,6 +526,7 @@ export class CameraController {
     this.syncRailDuringAnim = false;
 
     this.animMode = 'smoother';
+    this._isDeskArc = false;
     this.animElapsed = 0;
     this.animDuration = this.prefersReducedMotion ? 0.01 : duration;
     this.isAnimating = true;
@@ -557,6 +612,22 @@ export class CameraController {
         return;
       }
 
+      // Desk to desk: one gesture plays the whole orbit flight, never a half-scrubbed one
+      if (this.isAnimating && this._isDeskArc) {
+        this._lastWheelTs = now;
+        return;
+      }
+      const next = this.currentStopIndex + Math.sign(e.deltaY);
+      if (!this.isAnimating && this._isRestingOnDesk() && isTableIndex(next)) {
+        const freshGesture = now - this._lastWheelTs > 240;
+        this._lastWheelTs = now;
+        if (freshGesture) {
+          this._cancelScrollSettle();
+          this.goToStopIndex(next);
+        }
+        return;
+      }
+
       // Interrupt any on-rail programmatic flight cleanly without snapping
       if (this.isAnimating) {
         this.isAnimating = false;
@@ -564,6 +635,7 @@ export class CameraController {
         this._onAnimComplete = null;
         this.smoothU = railTToChapterU(this.smoothProgress);
         this.targetU = this.smoothU;
+        this._needsHandoff = true;
       }
       this._cancelScrollSettle();
       this.isPausedMidway = false;
@@ -638,12 +710,18 @@ export class CameraController {
         this._touchVelocityU = 0;
         return;
       }
+      if (this.isAnimating && this._isDeskArc) {
+        this._isTouching = false;
+        this._lastTouchY = null;
+        return;
+      }
       this._cancelScrollSettle();
       if (this.isAnimating) {
         this.isAnimating = false;
         this.syncRailDuringAnim = false;
         this._onAnimComplete = null;
         this.smoothU = railTToChapterU(this.smoothProgress);
+        this._needsHandoff = true;
       }
       this._isTouching = true;
       this._touchStartY = e.touches[0].clientY;
@@ -663,6 +741,16 @@ export class CameraController {
         return;
       }
       const currY = e.touches[0].clientY;
+      const swipe = this._touchStartY - currY;
+      const next = this.currentStopIndex + Math.sign(swipe);
+      if (!this.isAnimating && this._isRestingOnDesk() && isTableIndex(next)) {
+        if (Math.abs(swipe) >= 40) {
+          this._isTouching = false;
+          this._lastTouchY = null;
+          this.goToStopIndex(next);
+        }
+        return;
+      }
       const dy = this._lastTouchY - currY;
       this._lastTouchY = currY;
       if (Math.abs(dy) < 0.35) return;
@@ -786,6 +874,7 @@ export class CameraController {
     this.endFov = this._computeResponsivePose(0, this.endPos, this.endTarget);
 
     this.animMode = 'cinematicCrane';
+    this._isDeskArc = false;
     this.animElapsed = 0;
     this.animDuration = duration;
     this.isAnimating = true;
@@ -831,12 +920,21 @@ export class CameraController {
       let ease;
       if (this.animMode === 'cinematicCrane') {
         ease = Math.pow(1 - Math.pow(1 - t, 3), 1.35);
+      } else if (this._isDeskArc) {
+        ease = t; // the steadicam eases gaze and body separately
       } else {
         ease = smootherstep(t);
       }
 
-      this.camera.position.lerpVectors(this.startPos, this.endPos, ease);
-      this.currentTarget.lerpVectors(this.startTarget, this.endTarget, ease);
+      if (this._isDeskArc) {
+        sampleSteadicam(
+          this.startPos, this.endPos, this.startTarget, this.endTarget,
+          ease, this.camera.position, this.currentTarget
+        );
+      } else {
+        this.camera.position.lerpVectors(this.startPos, this.endPos, ease);
+        this.currentTarget.lerpVectors(this.startTarget, this.endTarget, ease);
+      }
       this.camera.fov = THREE.MathUtils.lerp(this.startFov, this.endFov, ease);
       this.camera.updateProjectionMatrix();
       this.camera.up.set(0, 1, 0);
@@ -895,11 +993,23 @@ export class CameraController {
       const fovA = this._computeResponsivePose(iA, this._respPos, this._respTarget);
       const fovB = this._computeResponsivePose(iB, this._respPosB, this._respTargetB);
 
+      targetFov = THREE.MathUtils.lerp(fovA, fovB, localT);
       this._respPos.lerp(this._respPosB, localT);
       this._respTarget.lerp(this._respTargetB, localT);
-      targetFov = THREE.MathUtils.lerp(fovA, fovB, localT);
       basePos = this._respPos;
       baseTarget = this._respTarget;
+
+      if (this._needsHandoff) {
+        this._needsHandoff = false;
+        this._handoffPos.copy(this.camera.position).sub(basePos);
+        this._handoffTarget.copy(this.currentTarget).sub(baseTarget);
+        this._handoffFov = this.camera.fov - targetFov;
+      }
+      const keep = Math.exp(-5 * dt);
+      basePos.add(this._handoffPos.multiplyScalar(keep));
+      baseTarget.add(this._handoffTarget.multiplyScalar(keep));
+      this._handoffFov *= keep;
+      targetFov += this._handoffFov;
 
       // Sync nearest logical stop index for UI captions & keyboard arrows
       let bestIdx = 0;
