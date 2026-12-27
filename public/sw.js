@@ -1,56 +1,37 @@
-const CACHE_VERSION = 'simverse-offline-v2';
+const CACHE_VERSION = '__SIMVERSE_BUILD_VERSION__';
 const CORE_CACHE = `${CACHE_VERSION}-core`;
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 
-// Complete ~3.2 MB core classroom precache so Lite & Standard work 100% offline immediately
-const PRECACHE_URLS = [
-  '/',
-  '/manifest.webmanifest',
-  '/favicon.svg',
-  '/icons/icon-192.png',
-  '/icons/icon-512.png',
-  '/icons/icon-512-maskable.png',
-  '/fonts/GorideSans-Regular.otf',
-  '/fonts/GorideSans-Extended.otf',
-  '/draco/draco_decoder.wasm',
-  '/draco/draco_wasm_wrapper.js',
-  '/draco/draco_decoder.js',
-  '/textures/sky_golden_std.webp',
-  '/textures/sky_morning_std.webp',
-  '/models/ac.glb',
-  '/models/backpack.glb',
-  '/models/book-stack.glb',
-  '/models/book.glb',
-  '/models/fire-extinguisher.glb',
-  '/models/indoor_plants.glb',
-  '/models/maple_tree.glb',
-  '/models/open_book.glb',
-  '/models/pen-holder.glb',
-  '/models/projector.glb',
-  '/models/school-desk.glb',
-  '/models/student-chair.glb',
-  '/models/trash-can.glb',
-  '/models/wall-clock.glb',
-  '/models/water-bottle.glb',
-];
+// Automatically populated by vite.config.js at build time with exact hashed JS/CSS + all 3D assets
+const RAW_PRECACHE = ["__SIMVERSE_PRECACHE_MANIFEST__"];
+
+const PRECACHE_URLS =
+  RAW_PRECACHE.length === 1 && RAW_PRECACHE[0] === '__SIMVERSE_PRECACHE_MANIFEST__'
+    ? ['./', './index.html', './manifest.webmanifest', './favicon.svg']
+    : RAW_PRECACHE;
 
 const CACHEABLE_CDN_HOSTS = new Set([
-  'cdn.jsdelivr.net',
   'fonts.googleapis.com',
   'fonts.gstatic.com',
+  'cdn.jsdelivr.net',
 ]);
 
-function isImmutablePath(pathname) {
+function toScopedUrl(relPath) {
+  return new URL(relPath, self.registration.scope).href;
+}
+
+function isStaticAssetPath(pathname) {
   return (
-    pathname.startsWith('/assets/') ||
-    pathname.startsWith('/models/') ||
-    pathname.startsWith('/models_high/') ||
-    pathname.startsWith('/high/') ||
-    pathname.startsWith('/draco/') ||
-    pathname.startsWith('/basis/') ||
-    pathname.startsWith('/textures/') ||
-    pathname.startsWith('/fonts/') ||
-    pathname.startsWith('/icons/')
+    pathname.includes('/assets/') ||
+    pathname.includes('/vendor/') ||
+    pathname.includes('/models/') ||
+    pathname.includes('/models_high/') ||
+    pathname.includes('/high/') ||
+    pathname.includes('/draco/') ||
+    pathname.includes('/basis/') ||
+    pathname.includes('/textures/') ||
+    pathname.includes('/fonts/') ||
+    pathname.includes('/icons/')
   );
 }
 
@@ -58,13 +39,22 @@ self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
       .open(CORE_CACHE)
-      .then((cache) =>
-        Promise.allSettled(
-          PRECACHE_URLS.map((url) =>
-            cache.add(new Request(url, { cache: 'reload' })).catch(() => {})
-          )
-        )
-      )
+      .then(async (cache) => {
+        const urls = PRECACHE_URLS.map(toScopedUrl);
+        // Fetch & cache every asset individually so one hiccup never aborts the rest
+        await Promise.allSettled(
+          urls.map(async (url) => {
+            try {
+              const res = await fetch(new Request(url, { cache: 'reload' }));
+              if (res && res.ok) {
+                await cache.put(url, res);
+              }
+            } catch {
+              // ignore single-file error in dev
+            }
+          })
+        );
+      })
       .then(() => self.skipWaiting())
   );
 });
@@ -84,16 +74,33 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-async function cachePutSafe(cacheName, request, response) {
-  if (!response) return;
-  if (response.ok || response.type === 'opaque') {
-    try {
-      const cache = await caches.open(cacheName);
-      await cache.put(request, response.clone());
-    } catch {
-      // Ignore quota errors on very low-storage devices
-    }
+/**
+ * Clones `response` SYNCHRONOUSLY before returning it to the browser,
+ * then stores the clone inside `event.waitUntil` so the body is never already consumed.
+ */
+function saveToCache(event, cacheName, key, response) {
+  if (!response || (!response.ok && response.type !== 'opaque')) return;
+  let copy;
+  try {
+    copy = response.clone();
+  } catch {
+    return;
   }
+  event.waitUntil(
+    caches
+      .open(cacheName)
+      .then((cache) => cache.put(key, copy))
+      .catch(() => {})
+  );
+}
+
+async function matchAppShell() {
+  const scopeUrl = toScopedUrl('./');
+  const indexUrl = toScopedUrl('./index.html');
+  return (
+    (await caches.match(scopeUrl, { ignoreSearch: true })) ||
+    (await caches.match(indexUrl, { ignoreSearch: true }))
+  );
 }
 
 self.addEventListener('fetch', (event) => {
@@ -106,29 +113,26 @@ self.addEventListener('fetch', (event) => {
 
   if (!isSameOrigin && !isAllowedCdn) return;
 
-  // 1. HTML Navigation: Network-first (keeps deployments fresh) with instant offline fallback to cached '/'
+  // 1. HTML Navigation: Network-first with instant offline fallback to cached app shell
   if (isSameOrigin && req.mode === 'navigate') {
     event.respondWith(
       fetch(req)
         .then((res) => {
-          cachePutSafe(CORE_CACHE, '/', res);
+          saveToCache(event, CORE_CACHE, toScopedUrl('./'), res);
           return res;
         })
-        .catch(async () => {
-          const cached = (await caches.match(req)) || (await caches.match('/'));
-          return cached || Response.error();
-        })
+        .catch(async () => (await matchAppShell()) || Response.error())
     );
     return;
   }
 
-  // 2. Immutable static assets (Vite hashed JS/CSS, GLBs, Draco, WebP skies, fonts, icons): Cache-first
-  if (isSameOrigin && isImmutablePath(url.pathname)) {
+  // 2. Same-origin static assets (JS, CSS, GSAP, GLBs, Draco, WebP, fonts, icons): Cache-first
+  if (isSameOrigin && isStaticAssetPath(url.pathname)) {
     event.respondWith(
-      caches.match(req).then((cached) => {
+      caches.match(req, { ignoreSearch: true }).then((cached) => {
         if (cached) return cached;
         return fetch(req).then((res) => {
-          cachePutSafe(RUNTIME_CACHE, req, res);
+          saveToCache(event, RUNTIME_CACHE, req.url, res);
           return res;
         });
       })
@@ -136,29 +140,29 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 3. External GSAP CDN & Google Fonts (CSS + .woff2): Cache-first with background refresh
+  // 3. Google Fonts (CSS + .woff2): Cache-first with background refresh
   if (isAllowedCdn) {
     event.respondWith(
-      caches.match(req).then((cached) => {
-        const netPromise = fetch(req)
+      caches.match(req, { ignoreSearch: true }).then((cached) => {
+        const net = fetch(req)
           .then((res) => {
-            cachePutSafe(RUNTIME_CACHE, req, res);
+            saveToCache(event, RUNTIME_CACHE, req.url, res);
             return res;
           })
           .catch(() => null);
-        return cached || netPromise;
+        return cached || net;
       })
     );
     return;
   }
 
-  // 4. Other same-origin GETs (manifest, favicon, etc.): Network-first with cache fallback
+  // 4. Other same-origin GETs (manifest, favicon): Network-first with cache fallback
   event.respondWith(
     fetch(req)
       .then((res) => {
-        cachePutSafe(RUNTIME_CACHE, req, res);
+        saveToCache(event, RUNTIME_CACHE, req.url, res);
         return res;
       })
-      .catch(() => caches.match(req))
+      .catch(() => caches.match(req, { ignoreSearch: true }))
   );
 });

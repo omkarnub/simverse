@@ -35,17 +35,22 @@ if (typeof window !== 'undefined') {
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {
       navigator.serviceWorker
-        .register('/sw.js')
+        .register('./sw.js', { scope: './' })
         .then(() => navigator.serviceWorker.ready)
         .then(() => {
-          // Warm-cache active Vite JS/CSS, GSAP & Google Fonts through the SW on the very first visit
-          const warmUrls = new Set(['/']);
-          document.querySelectorAll('script[src], link[rel="stylesheet"][href]').forEach((el) => {
-            const u = el.getAttribute('src') || el.getAttribute('href');
-            if (u) warmUrls.add(u);
-          });
-          warmUrls.forEach((u) => {
-            fetch(u, { credentials: 'same-origin' }).catch(() => {});
+          // Warm-cache Google Fonts CSS + every .woff2 file through the SW so all 5 fonts work 100% offline
+          document.querySelectorAll('link[rel="stylesheet"][href*="fonts.googleapis.com"]').forEach((link) => {
+            const cssUrl = link.getAttribute('href');
+            if (!cssUrl) return;
+            fetch(cssUrl)
+              .then((res) => (res.ok ? res.text() : ''))
+              .then((cssText) => {
+                const matches = cssText.match(/https:\/\/fonts\.gstatic\.com\/[^)'"\s]+/g) || [];
+                new Set(matches).forEach((fontUrl) => {
+                  fetch(fontUrl).catch(() => {});
+                });
+              })
+              .catch(() => {});
           });
         })
         .catch(() => {});
