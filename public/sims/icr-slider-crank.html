@@ -2040,7 +2040,10 @@
       const omegaAB = isSingular ? 0 : -(omega * r * cosT) / (l * cosPhi);
       const vB_ana = -omega * r * (sinT + (r * sinT * cosT) / (l * cosPhi));
 
-      let xI = xB, yI = null, rIA = null, rIB = null, vB_icr = vB_ana;
+      // At a parallel-ray singularity the ICR is at infinity. The ICR method
+      // is therefore undefined numerically; do not substitute the analytical
+      // velocity or report a fictitious zero verification error.
+      let xI = xB, yI = null, rIA = null, rIB = null, vB_icr = null;
       if (!isSingular) {
         yI = xB * Math.tan(normRad);
         rIA = Math.hypot(xI - xA, yI - yA);
@@ -2048,7 +2051,7 @@
         vB_icr = omegaAB * yI;
       }
 
-      const errVB = Math.abs(vB_icr - vB_ana);
+      const errVB = isSingular ? null : Math.abs(vB_icr - vB_ana);
       experiment.derived = {
         thetaRad: normRad, thetaDeg, phi, phiDeg,
         xA, yA, xB, yB, vA, vAx, vAy,
@@ -2063,6 +2066,9 @@
       const d = experiment.derived;
       experiment.observations.push({
         t: experiment.state.t,
+        r: experiment.parameters.r,
+        l: experiment.parameters.l,
+        omega: experiment.parameters.omega,
         thetaDeg: d.thetaDeg,
         phiDeg: d.phiDeg,
         xB: d.xB,
@@ -3036,7 +3042,7 @@
           badge: vbBadge,
           main: `<i>v</i><sub>B</sub> = ${fmtNum(d.vB, 4)} m/s`,
           verifyLeft: 'Analytical vs ICR Diff',
-          verifyRight: formatErrHtml(d.errVB)
+          verifyRight: d.isSingular ? '<span class="icr-nowrap">N/A — ICR at infinity</span>' : formatErrHtml(d.errVB)
         },
         {
           idx: '06',
@@ -3089,27 +3095,33 @@
       const { r, l, omega } = experiment.parameters;
       const obs = experiment.observations;
       const headers = [
-        'Time (s)', 'Crank Angle theta (deg)', 'Rod Angle phi (deg)',
+        'Time (s)', 'Crank Length r (m)', 'Rod Length l (m)', 'Crank Angular Velocity omega (rad/s)',
+        'Crank Angle theta (deg)', 'Rod Angle phi (deg)',
         'Slider Pos x_B (m)', 'Slider Vel v_B [ICR] (m/s)', 'Slider Vel v_B [Analytical] (m/s)',
         'Abs Error (m/s)', 'Rod Angular Vel omega_AB (rad/s)', 'ICR x_I (m)', 'ICR y_I (m)', 'Status'
       ];
 
       const rows = obs.map((o) => [
-        o.t.toFixed(4), o.thetaDeg.toFixed(2), o.phiDeg.toFixed(2),
-        o.xB.toFixed(4), o.vB_icr.toFixed(4), o.vB_ana.toFixed(4),
-        o.errVB.toExponential(2), o.omegaAB.toFixed(4),
+        o.t.toFixed(4), o.r.toFixed(4), o.l.toFixed(4), o.omega.toFixed(4),
+        o.thetaDeg.toFixed(2), o.phiDeg.toFixed(2),
+        o.xB.toFixed(4), o.vB_icr === null ? '' : o.vB_icr.toFixed(4), o.vB_ana.toFixed(4),
+        o.errVB === null ? '' : o.errVB.toExponential(2), o.omegaAB.toFixed(4),
         o.xI === null ? '' : o.xI.toFixed(4),
         o.yI === null ? '' : o.yI.toFixed(4),
-        o.isSingular ? 'SINGULAR (Parallel Rays)' : 'FINITE'
+        o.isSingular ? 'SINGULAR (ICR at infinity; ICR check N/A)' : 'FINITE'
       ]);
 
       if (mode === 'raw') return [toCsvLine(headers), ...rows.map(toCsvLine)].join('\r\n');
 
       let maxVB = 0, maxWab = 0, maxErr = 0;
+      let finiteVerificationCount = 0;
       obs.forEach((o) => {
         if (Math.abs(o.vB_ana) > maxVB) maxVB = Math.abs(o.vB_ana);
         if (Math.abs(o.omegaAB) > maxWab) maxWab = Math.abs(o.omegaAB);
-        if (o.errVB > maxErr) maxErr = o.errVB;
+        if (o.errVB !== null && Number.isFinite(o.errVB)) {
+          maxErr = Math.max(maxErr, o.errVB);
+          finiteVerificationCount++;
+        }
       });
       const tSpan = obs.length ? (obs[obs.length - 1].t - obs[0].t).toFixed(2) : '0.00';
 
@@ -3120,6 +3132,7 @@
         '',
         toCsvLine(['APPARATUS PARAMETERS']),
         toCsvLine(['Parameter', 'Symbol', 'Value', 'Unit']),
+        toCsvLine(['Current slider setting — per-sample values are recorded in the observation table']),
         toCsvLine(['Crank Length', 'r', r.toFixed(3), 'm']),
         toCsvLine(['Connecting Rod Length', 'l', l.toFixed(3), 'm']),
         toCsvLine(['Crank Angular Velocity', 'ω', omega.toFixed(2), 'rad/s']),
@@ -3130,7 +3143,8 @@
         toCsvLine(['Time Span', tSpan, 's']),
         toCsvLine(['Peak |v_B|', maxVB.toFixed(4), 'm/s']),
         toCsvLine(['Peak |ω_AB|', maxWab.toFixed(4), 'rad/s']),
-        toCsvLine(['Max Analytical Discrepancy', maxErr.toExponential(2), 'm/s']),
+        toCsvLine(['Max ICR-vs-analytical discrepancy (finite ICR samples only)', maxErr.toExponential(2), 'm/s']),
+        toCsvLine(['Samples with valid finite-ICR comparison', finiteVerificationCount, 'samples']),
         '',
         toCsvLine(['TIME-SERIES OBSERVATIONS']),
         toCsvLine(headers),
@@ -3414,7 +3428,7 @@
         experiment.state.running = false;
         experiment.state.t = 0;
         experiment.state.accumulator = 0;
-        experiment.state.lastSampleTime = -1;
+        experiment.state.lastSampleTime = 0;
         const rad = (experiment.parameters.thetaInitDeg * Math.PI) / 180;
         experiment.state.prevTheta = rad;
         experiment.state.currTheta = rad;
