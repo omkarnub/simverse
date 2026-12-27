@@ -130,7 +130,7 @@ export class CameraController {
     this.smoothPointer = { x: 0, y: 0 };
     this.breathTime = 0;
 
-    // Discrete cinema-stop rail state
+    // Smooth continuous Lenis/GSAP-style rail scroll state
     this.railEnabled = false;
     this.railLocked = false;
     this.currentStopIndex = 0;
@@ -140,11 +140,15 @@ export class CameraController {
     this.pausedTarget = new THREE.Vector3();
     this.pausedFov = 45;
     this.onKeyIntercept = null;
+    this.targetProgress = 0;
     this.smoothProgress = 0;
     this.cooldownUntil = 0;
     this._wheelAccum = 0;
     this._wheelResetTs = 0;
     this._touchStartY = null;
+    this._lastTouchY = null;
+    this._respPosB = new THREE.Vector3();
+    this._respTargetB = new THREE.Vector3();
 
     this.prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -187,25 +191,34 @@ export class CameraController {
     );
 
     if (stop.id === 'register') {
-      // Lift top-down register camera cleanly on portrait screens so both full pages stay legible edge-to-edge
-      const portraitT = THREE.MathUtils.clamp((1.45 - aspect) / 0.92, 0, 1);
-      outPos.y += portraitT * 0.44;
-      outPos.z += portraitT * 0.015;
-      return THREE.MathUtils.clamp(THREE.MathUtils.lerp(stop.fov, fullHorizFov, 0.58), stop.fov, 58);
+      // Pull top-down register camera cleanly higher on portrait phones so BOTH full pages are clearly visible
+      const portraitT = THREE.MathUtils.clamp((1.45 - aspect) / 0.98, 0, 1);
+      outPos.y = Math.min(2.68, outPos.y + portraitT * 0.86);
+      outPos.z += portraitT * 0.025;
+      return THREE.MathUtils.clamp(THREE.MathUtils.lerp(stop.fov, fullHorizFov, 0.72), stop.fov, 64);
+    }
+
+    if (stop.id === 'board') {
+      // Pull back & widen FOV on portrait phones so the FULL SIMVERSE chalkboard fits cleanly inside screen
+      const portraitT = THREE.MathUtils.clamp((1.45 - aspect) / 0.98, 0, 1);
+      outPos.z = Math.min(4.25, outPos.z + portraitT * 2.85);
+      return THREE.MathUtils.clamp(THREE.MathUtils.lerp(stop.fov, fullHorizFov, 0.78), stop.fov, 72);
     }
 
     const isTable = stopIndex >= 4 && stopIndex <= 12;
     if (isTable) {
-      const portraitT = THREE.MathUtils.clamp((1.15 - aspect) / 0.65, 0, 1);
-      // Pull slightly back & nudge target slightly down so the 3D apparatus sits cleanly above bottom mobile text
-      outPos.z += portraitT * 0.16;
-      outPos.y += portraitT * 0.05;
-      outTarget.y -= portraitT * 0.048;
-      return THREE.MathUtils.clamp(THREE.MathUtils.lerp(stop.fov, fullHorizFov, 0.52), stop.fov, 54);
+      const portraitT = THREE.MathUtils.clamp((1.25 - aspect) / 0.78, 0, 1);
+      // Pull slightly back & nudge target down so the 3D apparatus sits cleanly above bottom mobile caption
+      outPos.z = Math.min(4.28, outPos.z + portraitT * 0.34);
+      outPos.y += portraitT * 0.08;
+      outTarget.y -= portraitT * 0.052;
+      return THREE.MathUtils.clamp(THREE.MathUtils.lerp(stop.fov, fullHorizFov, 0.62), stop.fov, 60);
     }
 
-    // Hero, Aisle, Board, Finale: smooth horizontal-preserving FOV
-    return THREE.MathUtils.clamp(THREE.MathUtils.lerp(stop.fov, fullHorizFov, 0.62), stop.fov, 66);
+    // Hero, Aisle, Finale: pull back gently on narrow phones so the entire classroom & board title show
+    const portraitT = THREE.MathUtils.clamp((1.35 - aspect) / 0.88, 0, 1);
+    outPos.z = Math.min(4.32, outPos.z + portraitT * 0.42);
+    return THREE.MathUtils.clamp(THREE.MathUtils.lerp(stop.fov, fullHorizFov, 0.74), stop.fov, 72);
   }
 
   goToStopIndex(stopIndex, customDuration = null, onComplete = null) {
@@ -225,6 +238,7 @@ export class CameraController {
 
     this.startRailT = this.smoothProgress;
     this.endRailT = stop.t;
+    this.targetProgress = stop.t;
     this.syncRailDuringAnim = true;
 
     this.animMode = 'smoother';
@@ -233,9 +247,9 @@ export class CameraController {
     this.isAnimating = true;
     this._onAnimComplete = () => {
       this.smoothProgress = stop.t;
+      this.targetProgress = stop.t;
       this.railEnabled = true;
-      // Fixed, non-extending 180ms settle window absorbs trailing inertia without ever deadlocking
-      this.cooldownUntil = performance.now() + 180;
+      this.cooldownUntil = 0;
       this._wheelAccum = 0;
       onComplete?.();
     };
@@ -272,6 +286,7 @@ export class CameraController {
       }
     });
     this.currentStopIndex = bestIdx;
+    this.targetProgress = this.smoothProgress;
     this.railEnabled = true;
     this.cooldownUntil = 0;
     this._wheelAccum = 0;
@@ -302,9 +317,14 @@ export class CameraController {
     const boardZ = -4.74;
 
     const aspect = window.innerWidth / Math.max(1, window.innerHeight);
-    const baseFov = aspect < 1.0 ? 48.0 : 39.0;
-    const baseDist = aspect < 1.0 ? 1.92 / Math.max(0.55, aspect) : 1.56;
-    const targetPos = new THREE.Vector3(boardX, boardY, boardZ + THREE.MathUtils.clamp(baseDist, 1.52, 2.75));
+    const baseFov = aspect < 0.85 ? 52.0 : 39.0;
+    // Exact trigonometric distance so the FULL 1.26m framed board always fits inside narrow phone screens
+    const halfBoardSpan = 0.68; // 0.59m board + 0.04m frame + clean breathing margin
+    const vHalfRad = THREE.MathUtils.degToRad(baseFov * 0.5);
+    const distForHeight = halfBoardSpan / Math.tan(vHalfRad);
+    const distForWidth = halfBoardSpan / (Math.tan(vHalfRad) * Math.max(0.35, aspect));
+    const finalDist = THREE.MathUtils.clamp(Math.max(1.56, distForHeight, distForWidth), 1.56, 3.95);
+    const targetPos = new THREE.Vector3(boardX, boardY, boardZ + finalDist);
     const targetLook = new THREE.Vector3(boardX, boardY, boardZ);
 
     this.isIntroHold = false;
@@ -347,33 +367,24 @@ export class CameraController {
     this.onWheel = (e) => {
       if (!this.railEnabled || this.railLocked) return;
       e.preventDefault();
-
-      // Strictly absorb wheel/trackpad events while gliding or during the fixed 180ms arrival settle
-      // (never extend cooldownUntil here, so continuous scrolling can never deadlock)
-      if (!this._canStepNow()) {
-        this._wheelAccum = 0;
-        return;
-      }
-
       if (e.deltaY === 0) return;
 
-      const now = performance.now();
-      if (now - this._wheelResetTs > 180) {
-        this._wheelAccum = 0;
+      // Immediately release any programmatic flight or notice-board view for buttery Lenis/GSAP continuous scroll
+      if (this.isAnimating) {
+        this.isAnimating = false;
+        this.syncRailDuringAnim = false;
+        this._onAnimComplete = null;
       }
-      this._wheelResetTs = now;
+      this.isPausedMidway = false;
+      this.isViewingNoticeBoard = false;
 
       let deltaY = e.deltaY;
       if (e.deltaMode === 1) deltaY *= 32;
       else if (e.deltaMode === 2) deltaY *= 400;
 
-      this._wheelAccum += deltaY;
-      // Responsive threshold (16) triggers smoothly on a single gentle scroll while blocking overscroll
-      if (Math.abs(this._wheelAccum) >= 16) {
-        const dir = this._wheelAccum > 0 ? 1 : -1;
-        this._wheelAccum = 0;
-        this.stepBy(dir);
-      }
+      // Silky normalized scroll sensitivity (1 full classroom tour ≈ ~6800px of smooth scroll)
+      const step = deltaY * 0.000145;
+      this.targetProgress = THREE.MathUtils.clamp(this.targetProgress + step, 0, 1);
     };
 
     this.onKeyDown = (e) => {
@@ -394,29 +405,42 @@ export class CameraController {
         this.stepBy(-1);
       } else if (code === 'Home') {
         e.preventDefault();
-        if (this._canStepNow()) this.goToStopIndex(0, 1.6);
+        if (this._canStepNow()) this.goToStopIndex(0, 1.4);
       } else if (code === 'End') {
         e.preventDefault();
-        if (this._canStepNow()) this.goToStopIndex(CINEMA_STOPS.length - 1, 1.6);
+        if (this._canStepNow()) this.goToStopIndex(CINEMA_STOPS.length - 1, 1.4);
       }
     };
 
     this.onTouchStart = (e) => {
       if (!this.railEnabled || this.railLocked || e.touches.length !== 1) return;
       this._touchStartY = e.touches[0].clientY;
+      this._lastTouchY = e.touches[0].clientY;
     };
 
     this.onTouchMove = (e) => {
-      if (!this.railEnabled || this.railLocked || e.touches.length !== 1 || this._touchStartY === null) return;
-      const dy = this._touchStartY - e.touches[0].clientY;
-      if (Math.abs(dy) >= 32) {
-        this._touchStartY = null;
-        this.stepBy(dy > 0 ? 1 : -1);
+      if (!this.railEnabled || this.railLocked || e.touches.length !== 1 || this._lastTouchY === null) return;
+      const currY = e.touches[0].clientY;
+      const dy = this._lastTouchY - currY;
+      this._lastTouchY = currY;
+      if (Math.abs(dy) < 0.5) return;
+
+      if (this.isAnimating) {
+        this.isAnimating = false;
+        this.syncRailDuringAnim = false;
+        this._onAnimComplete = null;
       }
+      this.isPausedMidway = false;
+      this.isViewingNoticeBoard = false;
+
+      // 1:1 silky touch-drag scroll mapped across the classroom journey
+      const norm = dy / Math.max(420, window.innerHeight * 0.9);
+      this.targetProgress = THREE.MathUtils.clamp(this.targetProgress + norm * 0.16, 0, 1);
     };
 
     this.onTouchEnd = () => {
       this._touchStartY = null;
+      this._lastTouchY = null;
     };
 
     window.addEventListener('pointermove', this.onPointerMove, { passive: true });
@@ -435,6 +459,7 @@ export class CameraController {
     this.controls.enabled = false;
     this.currentStopIndex = 0;
     this.smoothProgress = 0;
+    this.targetProgress = 0;
 
     this.camera.up.set(0, 1, 0);
     this.camera.position.set(...CAMERA_INTRO_TOP.position);
@@ -453,6 +478,7 @@ export class CameraController {
     this.syncRailDuringAnim = false;
     this.currentStopIndex = 0;
     this.smoothProgress = 0;
+    this.targetProgress = 0;
     this._onAnimComplete = () => {
       this.railEnabled = true;
       this.cooldownUntil = 0;
@@ -540,8 +566,7 @@ export class CameraController {
       return;
     }
 
-    // Resting peacefully at the current Cinema Stop (aspect-responsive) or Esc-parked pose
-    const stop = CINEMA_STOPS[this.currentStopIndex];
+    // Continuous GSAP/Lenis-style exponential inertia damping across all stops
     let basePos;
     let baseTarget;
     let targetFov;
@@ -550,10 +575,45 @@ export class CameraController {
       baseTarget = this.pausedTarget;
       targetFov = this.pausedFov;
     } else {
-      targetFov = this._computeResponsivePose(this.currentStopIndex, this._respPos, this._respTarget);
+      const damping = this.prefersReducedMotion ? 1.0 : 1 - Math.exp(-5.2 * dt);
+      this.smoothProgress += (this.targetProgress - this.smoothProgress) * damping;
+      if (Math.abs(this.targetProgress - this.smoothProgress) < 0.00015) {
+        this.smoothProgress = this.targetProgress;
+      }
+
+      // Locate surrounding cinema stops and interpolate smoothly with quintic smootherstep
+      let iA = 0;
+      for (let i = 0; i < CINEMA_STOPS.length - 1; i++) {
+        if (this.smoothProgress >= CINEMA_STOPS[i].t) iA = i;
+      }
+      const iB = Math.min(CINEMA_STOPS.length - 1, iA + 1);
+      const sA = CINEMA_STOPS[iA];
+      const sB = CINEMA_STOPS[iB];
+      const span = Math.max(0.0001, sB.t - sA.t);
+      const localT = smootherstep((this.smoothProgress - sA.t) / span);
+
+      const fovA = this._computeResponsivePose(iA, this._respPos, this._respTarget);
+      const fovB = this._computeResponsivePose(iB, this._respPosB, this._respTargetB);
+
+      this._respPos.lerp(this._respPosB, localT);
+      this._respTarget.lerp(this._respTargetB, localT);
+      targetFov = THREE.MathUtils.lerp(fovA, fovB, localT);
       basePos = this._respPos;
       baseTarget = this._respTarget;
+
+      // Sync nearest logical stop index for UI captions & keyboard arrows
+      let bestIdx = 0;
+      let bestDist = Infinity;
+      for (let i = 0; i < CINEMA_STOPS.length; i++) {
+        const d = Math.abs(CINEMA_STOPS[i].t - this.smoothProgress);
+        if (d < bestDist) {
+          bestDist = d;
+          bestIdx = i;
+        }
+      }
+      this.currentStopIndex = bestIdx;
     }
+    const stop = CINEMA_STOPS[this.currentStopIndex];
 
     const isRegister = stop.id === 'register';
     const isTable = this.currentStopIndex >= 4 && this.currentStopIndex <= 12;
