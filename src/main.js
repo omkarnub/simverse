@@ -16,6 +16,7 @@ import { LightingRig } from './room/LightingRig.js';
 import { buildClassroomFurniture } from './room/ClassroomFurniture.js';
 import { buildLabStations } from './labs/LabStations.js';
 import { Preloader } from './ui/Preloader.js';
+import { initSimVerseAI } from './ui/SimVerseAI.js';
 
 // Capture PWA install prompt early (before async 3D asset loading finishes)
 let deferredInstallPrompt = null;
@@ -1293,6 +1294,87 @@ async function bootstrap() {
     captionRevealed = true;
     preloader.playHeroCaptionReveal(caption1);
   };
+
+  // Mount voice-enabled SimVerse AI assistant (floating popup + 3D navigation + live context)
+  initSimVerseAI({
+    getContext: () => {
+      const stop = cameraController.getCurrentStop?.();
+      const sim =
+        (displayedStationId && SIMS.find((s) => s.id === displayedStationId)) ||
+        (stop && SIMS.find((s) => s.id === stop.id)) ||
+        null;
+      const stopLabels = {
+        hero: 'Classroom Overview',
+        aisle: 'Center Aisle',
+        board: 'Front Chalkboard',
+        register: '3D Lab Register',
+        finale: 'Classroom Finale',
+      };
+      return {
+        currentStopId: stop?.id || 'hero',
+        currentStopLabel: sim ? `${sim.tableLabel} · ${sim.title}` : (stopLabels[stop?.id] || 'SimVerse Classroom'),
+        activeSim: sim ? { id: sim.id, tableLabel: sim.tableLabel, title: sim.title, formula: sim.formula, status: sim.status } : null,
+        isSimOpen: Boolean(isSimEmbedOpen),
+        lightingMode: currentLightingId,
+      };
+    },
+    requestLiveReadings: () =>
+      new Promise((resolve) => {
+        if (!isSimEmbedOpen || !activeEmbedIframe?.contentWindow) return resolve(null);
+        const timer = window.setTimeout(() => {
+          window.removeEventListener('message', onMsg);
+          resolve(null);
+        }, 180);
+        const onMsg = (e) => {
+          if (e.data && e.data.type === 'simverse:state') {
+            window.clearTimeout(timer);
+            window.removeEventListener('message', onMsg);
+            resolve(e.data.data || null);
+          }
+        };
+        window.addEventListener('message', onMsg);
+        try {
+          activeEmbedIframe.contentWindow.postMessage({ type: 'simverse:get-state' }, '*');
+        } catch {
+          window.clearTimeout(timer);
+          window.removeEventListener('message', onMsg);
+          resolve(null);
+        }
+      }),
+    onNavigate: (targetId) => {
+      if (isSimEmbedOpen) closeSimEmbed();
+      if (targetId === 'contributors') {
+        cameraController.flyToNoticeBoard?.(1.25);
+        return;
+      }
+      if (targetId === 'register') {
+        cameraController.flyToRailStop?.(REGISTER_HOLD_CENTER_T, 1.35);
+        return;
+      }
+      const stopIdx = CINEMA_STOPS.findIndex((s) => s.id === targetId);
+      if (stopIdx >= 0) {
+        cameraController.goToStopIndex?.(stopIdx, 1.25);
+      }
+    },
+    onLaunchSim: (simId) => {
+      const sim = SIMS.find((s) => s.id === simId);
+      if (!sim || !sim.url) return;
+      const stopIdx = CINEMA_STOPS.findIndex((s) => s.id === simId);
+      if (stopIdx >= 0 && cameraController.getCurrentStop?.()?.id !== simId) {
+        cameraController.goToStopIndex?.(stopIdx, 0.95, () => openSimEmbed(sim));
+      } else {
+        openSimEmbed(sim);
+      }
+    },
+    onCloseSim: () => {
+      if (isSimEmbedOpen) closeSimEmbed();
+    },
+    onSetLighting: (mode) => {
+      if ((mode === 'morning' || mode === 'golden') && currentLightingId !== mode) {
+        toggleLighting();
+      }
+    },
+  });
 
   await preloader.finishAndReveal({
     onExpandAlmostDone: () => {

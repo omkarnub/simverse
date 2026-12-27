@@ -1,0 +1,9 @@
+name = "simverse-ai"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+# Optional: override the default Gemini Flash model if you want a specific one
+# GEMINI_MODEL = "gemini-3.8-flash"
+# Optional: lock CORS to your exact custom domain (localhost and *.vercel.app work automatically)
+# ALLOWED_ORIGIN = "https://your-simverse-domain.vercel.app"

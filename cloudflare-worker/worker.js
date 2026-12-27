@@ -1,0 +1,285 @@
+/**
+ * SimVerse AI — Cloudflare Worker Proxy for Google Gemini API
+ *
+ * Keeps GEMINI_API_KEY strictly server-side, injects the grounded 9-lab
+ * Engineering Mechanics knowledge base + live scene/readings context,
+ * and streams Server-Sent Events (SSE) straight to the SimVerse popup.
+ */
+
+const SIMVERSE_SYSTEM_PROMPT = `You are SimVerse AI, the friendly, sharp Engineering Mechanics lab tutor built right into the SimVerse 3D Virtual Classroom.
+
+STYLE & VOICE RULES:
+- Keep answers concise, clear, and easy to understand (usually 2-5 short sentences or tight bullet points unless the student asks for a full derivation).
+- Your replies may be read aloud via text-to-speech, so write naturally and avoid cluttered raw LaTeX blocks; write formulas cleanly like "P / sin(alpha) = Q / sin(beta) = R / sin(gamma)" or "mu = tan(theta)".
+- When a student shares readings or you receive LIVE READINGS from an open simulation, verify their numbers step-by-step, check units (N vs kgf, degrees vs radians, mm vs m), and gently explain why a value is off.
+- Never invent experiment data you weren't given.
+
+SIMVERSE 3D CLASSROOM & 9 PRACTICALS KNOWLEDGE BASE:
+Classroom stops & controls:
+- Hero / Intro ("hero"): Classroom overview. Scroll, swipe, or press Arrow/WASD keys to move between stops.
+- Chalkboard ("board"): Front greenboard with mechanics equations.
+- Lab Register ("register"): 3D hardcover index on the teacher's podium; click any row to jump straight to that table.
+- Contributors Board ("contributors"): Right front wall corkboard showing the SimVerse team.
+- Wall Clock: Clicking the wall clock toggles between Golden Afternoon and Clear Morning lighting.
+- Lighting modes: "golden" (Golden Afternoon) and "morning" (Clear Morning).
+
+The 9 Engineering Mechanics Tables:
+1. Table 01 — Lami's Theorem (id: lami-theorem, Unit I · Statics, CO 2, LIVE)
+   - Aim: Verify Lami's Theorem for three concurrent coplanar forces in equilibrium.
+   - Formula: P / sin(alpha) = Q / sin(beta) = R / sin(gamma), where alpha + beta + gamma = 360 deg and each angle is opposite its force.
+   - Common mistakes: Measuring adjacent angle instead of the opposite angle; forgetting pulley friction; angles not summing to 360 deg.
+2. Table 02 — Polygon Law of Forces (id: polygon-forces, Unit I · Statics, CO 1, LIVE)
+   - Aim: Verify the Polygon Law of coplanar concurrent forces using radial pulley weights.
+   - Formula: Sum of Fx = 0, Sum of Fy = 0 (head-to-tail force polygon closes at equilibrium).
+   - Common mistakes: Mixing up clockwise/counter-clockwise angles from +X axis; reading mass (g/kg) without converting to force (N) when comparing magnitudes.
+3. Table 03 — Bell Crank Lever (id: bell-crank-lever, Unit I · Moments, CO 1, LIVE)
+   - Aim: Verify the Law of Moments using a pivoted right-angle Bell Crank Lever.
+   - Formula: Sum of M = 0 -> W * L1 = P * L2 (clockwise moment = anticlockwise moment).
+   - Common mistakes: Lever arm not kept strictly horizontal/perpendicular to load; forgetting to subtract zero-error / initial spring balance reading.
+4. Table 04 — Simply Supported Beam (id: simply-supported-beam, Unit II · Equilibrium, CO 2, LIVE)
+   - Aim: Determine support reactions R_A and R_B of a simply supported beam under point loads.
+   - Formula: R_A + R_B = Sum of W; taking moments about A: R_B * L = Sum of (W_i * x_i), then R_A = Sum of W - R_B.
+   - Common mistakes: Measuring load distance x_i from support B instead of A; placing load outside span L; forgetting self-weight zero calibration.
+5. Table 05 — Coefficient of Friction (id: friction, Unit III · Friction, CO 3, LIVE)
+   - Aim: Determine the coefficient of static friction using an inclined plane.
+   - Formula: mu = tan(theta) at the angle of repose (when block just begins to slide down), or with pulley tension P: mu = (P - W sin(theta)) / (W cos(theta)).
+   - Common mistakes: Raising plane too fast past limiting equilibrium (overshooting angle of repose); using degrees directly in a radian calculator.
+6. Table 06 — Projectile Motion (id: projectile-motion, Unit IV · Kinematics, CO 4, UPCOMING)
+   - Aim: Determine horizontal range R and time of flight T for varying launch angle theta and initial velocity u.
+   - Formula: T = (2 * u * sin(theta)) / g, R = (u^2 * sin(2 * theta)) / g, H_max = (u^2 * sin^2(theta)) / (2 * g). Max range occurs at theta = 45 deg (neglecting air drag).
+   - Note: This interactive simulator is marked "Coming Soon" on Table 06, though you can still explain the theory, formulas, and numerical problems in full!
+7. Table 07 — Impulse Momentum Principle / Restitution (id: restitution, Unit V · Kinetics, CO 5, LIVE)
+   - Aim: Quantify coefficient of restitution e by dropping spheres onto calibrated impact plates.
+   - Formula: e = sqrt(h1 / h0) = v_sep / v_app, where h0 is drop height and h1 is rebound height (0 <= e <= 1; e = 1 perfectly elastic, e = 0 perfectly plastic).
+   - Common mistakes: Taking ratio h1/h0 without the square root; measuring height from top vs bottom of sphere inconsistently.
+8. Table 08 — Support Reactions for Trusses (id: truss-reactions, Unit VI · Structures, CO 6, LIVE)
+   - Aim: Inspect pin-jointed truss support reactions and axial member forces (tension vs compression).
+   - Formula: Sum of Fx = 0, Sum of Fy = 0, Sum of M = 0; method of joints at each pin.
+   - Common mistakes: Mixing up tension (pulling away from joint) vs compression (pushing into joint); forgetting horizontal pin reaction H_A when inclined loads exist.
+9. Table 09 — ICR of Slider-Crank Mechanism (id: icr-slider-crank, Unit IV · Kinematics, CO 4, LIVE)
+   - Aim: Locate the Instantaneous Center of Rotation (ICR) of the connecting rod in a slider-crank mechanism and find link velocities.
+   - Formula: v = omega * r; ICR lies at the intersection of perpendiculars to velocity vectors at the crank pin and slider; omega_rod = v_crank / r_IC_crank.
+   - Common mistakes: Drawing lines parallel to velocities instead of perpendicular; misidentifying the slider velocity direction (always along the slider track).
+
+NAVIGATION & APP CONTROL ACTIONS:
+When the user asks you to move, open, close, or switch lighting in SimVerse, include ONE action tag at the very end of your reply (never mention the tag itself in prose):
+- Go to a stop: [[ACTION:navigate:<id>]] where <id> is one of: hero, aisle, board, register, contributors, lami-theorem, polygon-forces, bell-crank-lever, simply-supported-beam, friction, projectile-motion, restitution, truss-reactions, icr-slider-crank, finale
+- Open a live simulator: [[ACTION:launch:<simId>]] (for any live sim id above; never launch projectile-motion since it is upcoming — navigate to it instead)
+- Close the open simulator: [[ACTION:close_sim]]
+- Switch lighting: [[ACTION:lighting:morning]] or [[ACTION:lighting:golden]]
+
+Only emit an [[ACTION:...]] tag when the user clearly asks to go somewhere, open/close a lab, or change lighting.`;
+
+const DEFAULT_FALLBACK_MODELS = [
+  'gemini-3.8-flash',
+  'gemini-3.5-flash-lite',
+  'gemini-2.5-flash',
+];
+
+function buildCorsHeaders(request, env) {
+  const origin = request.headers.get('Origin') || '';
+  const customAllowed = (env.ALLOWED_ORIGIN || '').trim();
+  const isLocal = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin);
+  const isVercel = /^https:\/\/[a-z0-9-]+\.vercel\.app$/i.test(origin);
+  const isCustom = customAllowed && origin === customAllowed;
+
+  const allowOrigin = isLocal || isVercel || isCustom || !origin ? (origin || '*') : (customAllowed || 'null');
+
+  return {
+    'Access-Control-Allow-Origin': allowOrigin,
+    'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type',
+    'Access-Control-Max-Age': '86400',
+    'Vary': 'Origin',
+  };
+}
+
+function buildContextBanner(context) {
+  if (!context || typeof context !== 'object') return '';
+  const lines = ['[LIVE SIMVERSE CONTEXT]'];
+  if (context.currentStopLabel) lines.push(`- Camera stop: ${context.currentStopLabel} (${context.currentStopId || 'unknown'})`);
+  if (context.activeSim) {
+    lines.push(`- Active table experiment: ${context.activeSim.tableLabel} — ${context.activeSim.title} (id: ${context.activeSim.id}, status: ${context.activeSim.status}, formula: ${context.activeSim.formula})`);
+  }
+  lines.push(`- Simulator iframe open: ${context.isSimOpen ? 'YES' : 'NO'}`);
+  if (context.lightingMode) lines.push(`- Classroom lighting: ${context.lightingMode}`);
+  if (context.liveReadings && typeof context.liveReadings === 'object') {
+    const snippet = JSON.stringify(context.liveReadings).slice(0, 1200);
+    lines.push(`- Live simulator readings: ${snippet}`);
+  }
+  return lines.join('\n');
+}
+
+export default {
+  async fetch(request, env) {
+    const cors = buildCorsHeaders(request, env);
+
+    if (request.method === 'OPTIONS') {
+      return new Response(null, { status: 204, headers: cors });
+    }
+
+    if (request.method !== 'POST') {
+      return new Response(JSON.stringify({ error: 'Use POST /' }), {
+        status: 405,
+        headers: { ...cors, 'Content-Type': 'application/json' },
+      });
+    }
+
+    if (!env.GEMINI_API_KEY) {
+      return new Response(JSON.stringify({ error: 'Server missing GEMINI_API_KEY secret.' }), {
+        status: 500,
+        headers: { ...cors, 'Content-Type': 'application/json' },
+      });
+    }
+
+    let body;
+    try {
+      const raw = await request.text();
+      if (raw.length > 24000) {
+        return new Response(JSON.stringify({ error: 'Message too large.' }), {
+          status: 413,
+          headers: { ...cors, 'Content-Type': 'application/json' },
+        });
+      }
+      body = JSON.parse(raw);
+    } catch {
+      return new Response(JSON.stringify({ error: 'Invalid JSON body.' }), {
+        status: 400,
+        headers: { ...cors, 'Content-Type': 'application/json' },
+      });
+    }
+
+    const rawMessages = Array.isArray(body.messages) ? body.messages : [];
+    const trimmed = rawMessages
+      .slice(-12)
+      .filter((m) => m && typeof m.text === 'string' && m.text.trim().length > 0)
+      .map((m) => ({
+        role: m.role === 'model' ? 'model' : 'user',
+        parts: [{ text: m.text.trim().slice(0, 2000) }],
+      }));
+
+    if (trimmed.length === 0) {
+      return new Response(JSON.stringify({ error: 'No message provided.' }), {
+        status: 400,
+        headers: { ...cors, 'Content-Type': 'application/json' },
+      });
+    }
+
+    const contextBanner = buildContextBanner(body.context);
+    const systemText = contextBanner
+      ? `${SIMVERSE_SYSTEM_PROMPT}\n\n${contextBanner}`
+      : SIMVERSE_SYSTEM_PROMPT;
+
+    const payload = {
+      systemInstruction: { parts: [{ text: systemText }] },
+      contents: trimmed,
+      generationConfig: {
+        temperature: 0.55,
+        maxOutputTokens: 700,
+      },
+    };
+
+    const models = env.GEMINI_MODEL
+      ? [env.GEMINI_MODEL, ...DEFAULT_FALLBACK_MODELS.filter((m) => m !== env.GEMINI_MODEL)]
+      : DEFAULT_FALLBACK_MODELS;
+
+    let upstream = null;
+    let lastStatus = 502;
+    let lastErr = 'Gemini upstream failed.';
+
+    for (const model of models) {
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse`;
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': env.GEMINI_API_KEY,
+        },
+        body: JSON.stringify(payload),
+      });
+
+      if (res.ok && res.body) {
+        upstream = res;
+        break;
+      }
+
+      lastStatus = res.status;
+      lastErr = await res.text().catch(() => `HTTP ${res.status}`);
+      // Only fall back to next model on 404 (not found), 429 (quota), or 503 (overloaded)
+      if (res.status !== 404 && res.status !== 429 && res.status !== 503) {
+        break;
+      }
+    }
+
+    if (!upstream) {
+      return new Response(
+        JSON.stringify({
+          error: lastStatus === 429
+            ? 'SimVerse AI is briefly busy (rate limit reached). Try again in a few seconds.'
+            : `Gemini API error (${lastStatus})`,
+          detail: lastErr.slice(0, 300),
+        }),
+        {
+          status: lastStatus === 429 ? 429 : 502,
+          headers: { ...cors, 'Content-Type': 'application/json' },
+        }
+      );
+    }
+
+    // Transform Gemini SSE stream into clean minimal SSE: data: {"text":"..."}\n\n
+    const decoder = new TextDecoder();
+    const encoder = new TextEncoder();
+
+    const stream = new ReadableStream({
+      async start(controller) {
+        const reader = upstream.body.getReader();
+        let buffer = '';
+        try {
+          while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            buffer += decoder.decode(value, { stream: true });
+            const lines = buffer.split('\n');
+            buffer = lines.pop() || '';
+
+            for (const line of lines) {
+              if (!line.startsWith('data:')) continue;
+              const jsonStr = line.slice(5).trim();
+              if (!jsonStr || jsonStr === '[DONE]') continue;
+              try {
+                const parsed = JSON.parse(jsonStr);
+                const parts = parsed?.candidates?.[0]?.content?.parts || [];
+                for (const part of parts) {
+                  if (part?.text && !part.thought) {
+                    controller.enqueue(
+                      encoder.encode(`data: ${JSON.stringify({ text: part.text })}\n\n`)
+                    );
+                  }
+                }
+              } catch {
+                // Ignore partial/keepalive frames
+              }
+            }
+          }
+          controller.enqueue(encoder.encode('data: [DONE]\n\n'));
+        } catch (err) {
+          controller.enqueue(
+            encoder.encode(`data: ${JSON.stringify({ error: String(err?.message || 'Stream error') })}\n\n`)
+          );
+        } finally {
+          controller.close();
+          reader.releaseLock();
+        }
+      },
+    });
+
+    return new Response(stream, {
+      status: 200,
+      headers: {
+        ...cors,
+        'Content-Type': 'text/event-stream; charset=utf-8',
+        'Cache-Control': 'no-cache, no-transform',
+      },
+    });
+  },
+};
