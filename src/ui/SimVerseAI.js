@@ -370,6 +370,7 @@ export function initSimVerseAI({
       window.clearTimeout(voicePillHideTimer);
       voicePillHideTimer = null;
     }
+    voicePill.dataset.lastRendered = '';
     voicePill.textContent = text;
     voicePill.classList.add('is-active');
     if (autoHideMs > 0) {
@@ -465,7 +466,7 @@ export function initSimVerseAI({
   let activeAudioCtx = null;
   let activeMeterRaf = 0;
   let activeRecorder = null;
-  let recordedChunks = [];
+  let sessionChunks = [];
   let recorderMime = 'audio/webm';
   let latestTranscript = '';
   let voiceTimerInterval = 0;
@@ -473,8 +474,8 @@ export function initSimVerseAI({
   let maxRecordTimeout = 0;
   let livePollInterval = 0;
   let livePollInFlight = false;
-  let voicedFramesTotal = 0;
-  let voicedFramesSincePoll = 0;
+  let peakRmsTotal = 0;
+  let peakRmsSincePoll = 0;
   let lastPolledChunkCount = 0;
 
   // Materializes newly spoken words directly out of the shimmering ASCII glyphs
@@ -569,7 +570,7 @@ export function initSimVerseAI({
       livePollInterval = 0;
     }
     livePollInFlight = false;
-    voicedFramesSincePoll = 0;
+    peakRmsSincePoll = 0;
     if (voiceTimerInterval) {
       window.clearInterval(voiceTimerInterval);
       voiceTimerInterval = 0;
@@ -605,9 +606,12 @@ export function initSimVerseAI({
     });
   }
 
+  let lastDecodeError = '';
+
   async function requestSpeechDecode(chunks, mime) {
+    lastDecodeError = '';
     const blob = new Blob(chunks, { type: mime || 'audio/webm' });
-    if (blob.size < 1000) return '';
+    if (blob.size < 800) return '';
     const base64 = await blobToBase64(blob);
     const endpoint = String(workerUrl || DEFAULT_WORKER_URL).trim();
     const res = await fetch(endpoint, {
@@ -618,8 +622,17 @@ export function initSimVerseAI({
         audio: { mimeType: mime || 'audio/webm', data: base64 },
       }),
     });
-    if (!res.ok) return '';
     const json = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      if (res.status === 400 && /No message provided/i.test(String(json.error || ''))) {
+        lastDecodeError = 'Redeploy your Cloudflare Worker to enable voice transcription.';
+      } else if (res.status === 429) {
+        lastDecodeError = 'Too many voice requests — wait a few seconds.';
+      } else {
+        lastDecodeError = json.error || '';
+      }
+      return '';
+    }
     return String(json.transcript || '').trim();
   }
 
@@ -627,14 +640,15 @@ export function initSimVerseAI({
     if (livePollInterval) return;
     livePollInterval = window.setInterval(async () => {
       if (sessionId !== voiceSessionSeq || !isListening) return;
-      // Strict voice activity gate: only decode when actual speech energy was detected
-      if (livePollInFlight || voicedFramesSincePoll < 5) return;
-      if (recordedChunks.length === 0 || recordedChunks.length === lastPolledChunkCount) return;
+      if (livePollInFlight) return;
+      // Poll once we have new audio chunks and non-zero mic signal (works with quiet laptop mics too)
+      if (sessionChunks.length === 0 || sessionChunks.length === lastPolledChunkCount) return;
+      if (activeAudioCtx && peakRmsSincePoll < 0.004) return;
 
       livePollInFlight = true;
-      voicedFramesSincePoll = 0;
-      const snapshotCount = recordedChunks.length;
-      const snapshotChunks = recordedChunks.slice();
+      peakRmsSincePoll = 0;
+      const snapshotCount = sessionChunks.length;
+      const snapshotChunks = sessionChunks.slice();
       const mime = recorderMime || 'audio/webm';
 
       try {
@@ -647,7 +661,7 @@ export function initSimVerseAI({
           updateLiveTranscriptUI(text, asHandsFree);
         }
       } catch {
-        // stay silent on transient error
+        // ignore transient poll error
       } finally {
         livePollInFlight = false;
       }
@@ -663,17 +677,16 @@ export function initSimVerseAI({
   function finishVoiceSession(mode = 'stop') {
     const wasHandsFree = handsFreeMode;
     const capturedText = latestTranscript.trim();
-    const hadRealSpeech = voicedFramesTotal >= 6 || capturedText.length > 0;
     const rec = activeRecorder;
-    const chunksRef = recordedChunks.slice();
+    // Keep reference to the live chunks array so rec.stop() can flush the final chunk into it!
+    const chunksRef = sessionChunks;
     const mimeRef = recorderMime;
+    const hadMicActivity = !activeAudioCtx || peakRmsTotal >= 0.004;
     const needsFinalDecode =
       mode !== 'cancel' &&
       Boolean(rec) &&
-      (webSpeechBlocked || !SpeechRec) &&
-      hadRealSpeech &&
-      voicedFramesSincePoll >= 3 &&
-      chunksRef.length > lastPolledChunkCount;
+      (webSpeechBlocked || !SpeechRec || !capturedText) &&
+      hadMicActivity;
 
     voiceSessionSeq += 1;
     isListening = false;
@@ -691,10 +704,10 @@ export function initSimVerseAI({
     }
 
     activeRecorder = null;
-    recordedChunks = [];
+    sessionChunks = [];
     latestTranscript = '';
-    voicedFramesTotal = 0;
-    voicedFramesSincePoll = 0;
+    peakRmsTotal = 0;
+    peakRmsSincePoll = 0;
 
     setInlineVoiceUI(false);
 
@@ -707,10 +720,12 @@ export function initSimVerseAI({
       }
 
       if (!clean) {
+        const fallbackMsg = lastDecodeError || "Didn't catch that.";
+        lastDecodeError = '';
         if (wasHandsFree) {
-          showVoicePill("Didn't catch that — hold the orb to try again.", 2400);
+          showVoicePill(fallbackMsg === "Didn't catch that." ? "Didn't catch that — hold the orb to try again." : fallbackMsg, 3200);
         } else {
-          showVoiceNotice("Didn't catch that.");
+          showVoiceNotice(fallbackMsg);
           if (!isStreaming) orbWidget.setExpression('idle');
         }
         return;
@@ -719,7 +734,6 @@ export function initSimVerseAI({
       if (mode === 'send' || wasHandsFree) {
         sendMessage(clean, { silentPopup: wasHandsFree });
       } else {
-        // Stop button: place the captured words right into the prompt box for review/editing, do NOT auto-send
         const existing = inputEl.value.trim();
         inputEl.value = existing ? `${existing} ${clean}` : clean;
         inputEl.focus();
@@ -772,10 +786,11 @@ export function initSimVerseAI({
     isListening = true;
     handsFreeMode = asHandsFree;
     latestTranscript = '';
-    recordedChunks = [];
+    const myChunks = [];
+    sessionChunks = myChunks;
     lastPolledChunkCount = 0;
-    voicedFramesTotal = 0;
-    voicedFramesSincePoll = 0;
+    peakRmsTotal = 0;
+    peakRmsSincePoll = 0;
     showVoiceNotice('');
     stopSpeaking();
 
@@ -785,9 +800,9 @@ export function initSimVerseAI({
       voiceToggleBtn.innerHTML = SVG_VOL_ON;
       auroraBar.classList.add('is-active');
       orbWrap.classList.add('is-voice-active');
-      voicePill.dataset.lastRendered = '__init__';
+      voicePill.dataset.lastRendered = '';
       voicePill.innerHTML = '';
-      voicePill.classList.add('is-active');
+      voicePill.classList.remove('is-active');
     } else {
       setInlineVoiceUI(true);
     }
@@ -842,6 +857,9 @@ export function initSimVerseAI({
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
         if (AudioCtx) {
           const audioCtx = new AudioCtx();
+          if (audioCtx.state === 'suspended') {
+            await audioCtx.resume().catch(() => {});
+          }
           const srcNode = audioCtx.createMediaStreamSource(micStream);
           const analyser = audioCtx.createAnalyser();
           analyser.fftSize = 256;
@@ -857,11 +875,9 @@ export function initSimVerseAI({
               sum += v * v;
             }
             const rms = Math.sqrt(sum / buf.length);
-            if (rms > 0.025) {
-              voicedFramesTotal += 1;
-              voicedFramesSincePoll += 1;
-            }
-            glyphMound.setEnergy(Math.min(1, rms * 4.2));
+            if (rms > peakRmsTotal) peakRmsTotal = rms;
+            if (rms > peakRmsSincePoll) peakRmsSincePoll = rms;
+            glyphMound.setEnergy(Math.min(1, rms * 9.0));
             activeMeterRaf = requestAnimationFrame(pumpMeter);
           };
           activeMeterRaf = requestAnimationFrame(pumpMeter);
@@ -877,7 +893,7 @@ export function initSimVerseAI({
           recorderMime = chosen || 'audio/webm';
           const rec = chosen ? new MediaRecorder(micStream, { mimeType: chosen }) : new MediaRecorder(micStream);
           rec.ondataavailable = (e) => {
-            if (e.data && e.data.size > 0) recordedChunks.push(e.data);
+            if (e.data && e.data.size > 0) myChunks.push(e.data);
           };
           rec.start(250);
           activeRecorder = rec;
@@ -893,7 +909,6 @@ export function initSimVerseAI({
         const rec = new SpeechRec();
         rec.lang = 'en-US';
         rec.interimResults = true;
-        // Continuous in chat prompt so it NEVER cuts off or auto-sends before user clicks Stop/Send
         rec.continuous = !asHandsFree;
         activeRecognition = rec;
 
@@ -911,7 +926,6 @@ export function initSimVerseAI({
             glyphMound.pulse();
             updateLiveTranscriptUI(clean, handsFreeMode);
           }
-          // Only hands-free Orb hold auto-sends on final; chat prompt waits for Stop or Send
           if (asHandsFree && isFinal && clean) {
             finishVoiceSession('send');
           }
@@ -929,7 +943,6 @@ export function initSimVerseAI({
             }
           }
           if (code === 'no-speech') {
-            // Stay open in chat prompt until user stops; in hands-free, report cleanly
             if (asHandsFree) finishVoiceSession('send');
             return;
           }
@@ -944,8 +957,14 @@ export function initSimVerseAI({
         rec.onend = () => {
           if (sessionId !== voiceSessionSeq) return;
           if (webSpeechBlocked && activeRecorder) return;
-          if (Date.now() - startedAt < 900 && activeRecorder && !latestTranscript.trim()) {
-            // Instant close quirk (Brave): switch silently to rolling live speech
+          // If Web Speech ended prematurely before user clicked Stop/Send while recorder is alive, keep listening via rolling speech!
+          if (!asHandsFree && activeRecorder) {
+            webSpeechBlocked = true;
+            activeRecognition = null;
+            startRollingLiveSpeech(sessionId, asHandsFree);
+            return;
+          }
+          if (asHandsFree && activeRecorder && !latestTranscript.trim() && Date.now() - startedAt < 1500) {
             webSpeechBlocked = true;
             activeRecognition = null;
             startRollingLiveSpeech(sessionId, asHandsFree);
@@ -954,7 +973,6 @@ export function initSimVerseAI({
           if (asHandsFree) {
             finishVoiceSession('send');
           } else {
-            // In chat prompt, keep listening cleanly or stop into input without auto-sending
             finishVoiceSession('stop');
           }
         };
@@ -1003,6 +1021,7 @@ export function initSimVerseAI({
 
   orbBtn.addEventListener('pointerdown', (e) => {
     if (e.button !== undefined && e.button !== 0) return;
+    try { orbBtn.setPointerCapture?.(e.pointerId); } catch {}
     holdTriggered = false;
     orbWrap.classList.add('is-holding');
     if (voiceSupported) {

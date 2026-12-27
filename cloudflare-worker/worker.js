@@ -316,8 +316,8 @@ export default {
                   text: "Transcribe ONLY clear, audible human speech in this audio verbatim in English. Return ONLY the exact spoken words with no quotes, labels, timestamps, or commentary. CRITICAL: If the audio is silent, faint background noise, breathing, mic clicks, or unintelligible, return an empty string and NEVER guess, invent, or hallucinate any words.",
                 },
                 {
-                  inline_data: {
-                    mime_type: mimeType,
+                  inlineData: {
+                    mimeType,
                     data: audio.data,
                   },
                 },

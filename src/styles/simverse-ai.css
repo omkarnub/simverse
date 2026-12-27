@@ -687,7 +687,6 @@
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 0.28em;
   font-size: 12.5px;
   font-weight: 500;
   color: rgba(255, 255, 255, 0.94);
@@ -710,8 +709,12 @@
 .svai-live-word {
   display: inline-block;
   flex: 0 0 auto;
+  margin-right: 0.3em;
   animation: svai-word-in 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
   transition: color 0.16s ease;
+}
+.svai-live-word:last-child {
+  margin-right: 0;
 }
 
 .svai-live-word.is-morphing {

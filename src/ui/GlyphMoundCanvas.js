@@ -122,7 +122,7 @@ export function createGlyphMoundCanvas(canvas, hostEl) {
     const sec = 0.30 * Math.exp(-(((x - c - so) / (w * 0.06)) ** 2));
     const so2 = still ? -w * 0.10 : -w * 0.12 * Math.sin(t * 0.7 + 2);
     const third = still ? 0 : 0.24 * Math.max(0, Math.sin(t * 1.9)) * Math.exp(-(((x - c - so2) / (w * 0.05)) ** 2));
-    const energyScale = 0.56 + smoothEnergy * 0.68;
+    const energyScale = 0.36 + smoothEnergy * 0.94;
     const loud = still
       ? 1
       : energyScale * (0.76 + 0.20 * (0.5 + 0.5 * Math.sin(t * 8.3)) * (0.5 + 0.5 * Math.sin(t * 2.9 + 1)) + 0.08 * Math.sin(t * 11.3 + x * 0.035));
@@ -141,7 +141,7 @@ export function createGlyphMoundCanvas(canvas, hostEl) {
     clock += dt;
 
     smoothEnergy += (targetEnergy - smoothEnergy) * Math.min(1, dt * 14);
-    targetEnergy = Math.max(0.20, targetEnergy - dt * 1.15);
+    targetEnergy = Math.max(0.12, targetEnergy - dt * 1.6);
 
     const targetEnv = active ? 1 : 0;
     env += (targetEnv - env) * Math.min(1, dt * (active ? 5.2 : 8.5));
