@@ -8,3 +8,10 @@ __pycache__/
 .DS_Store
 Thumbs.db
 FINAL ONLY/
+
+# Build & raw Blender bake outputs
+bake_output/
+bake_output_v3/
+bake_output_v4/
+*.bat
+mobile-optimization.patch

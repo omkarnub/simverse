@@ -665,5 +665,17 @@ return{update(){},dispose(){cancelAnimationFrame(raf);ro.disconnect();if(T3.ren)
 
 init();
 </script>
+<script>
+(function () {
+  if (window.parent === window) return;
+  window.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape' || e.defaultPrevented) return;
+    var tag = document.activeElement && document.activeElement.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    if (document.querySelector('[role="dialog"]:not([hidden]):not([aria-hidden="true"]), .modal.is-open, .drawer.is-open')) return;
+    window.parent.postMessage({ type: 'simverse:close' }, window.location.origin);
+  });
+})();
+</script>
 </body>
 </html>

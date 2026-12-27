@@ -7,8 +7,8 @@
   <meta name="description" content="3D Engineering Mechanics simulator for the Law of Polygon of Coplanar Forces on a Universal Force Table.">
 
   <!-- KaTeX (Section 5) -->
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.10/dist/katex.min.css">
-  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.10/dist/katex.min.js"></script>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
 
   <!-- Pinned No-Build Import Map (Section 5) -->
   <script type="importmap">
@@ -16,8 +16,7 @@
       "imports": {
         "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
         "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/",
-        "gsap": "https://cdn.jsdelivr.net/npm/gsap@3.12.5/index.js",
-        "lenis": "https://cdn.jsdelivr.net/npm/lenis@1.1.14/dist/lenis.mjs"
+        "gsap": "https://cdn.jsdelivr.net/npm/gsap@3.12.5/index.js"
       }
     }
   </script>
@@ -5260,29 +5259,22 @@ function dispose() {
 const prefersReducedMotion =
   window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-if (!prefersReducedMotion) {
-  import('lenis')
-    .then(({ default: Lenis }) => {
-      const lenis = new Lenis({
-        duration: 1.0,
-        smoothWheel: true,
-        prevent: (node) =>
-          Boolean(
-            node.closest &&
-              node.closest('#ftViewSimulation.is-active, .sim-controls-pane, .formula-box, .ft-table-wrap')
-          ),
-      });
-      const raf = (time) => {
-        lenis.raf(time);
-        requestAnimationFrame(raf);
-      };
-      requestAnimationFrame(raf);
-    })
-    .catch(() => {});
-}
+/* Native browser scrolling enabled (Lenis removed) */
 
 init(document.getElementById('app'));
 window.addEventListener('beforeunload', () => dispose());
   </script>
+<script>
+(function () {
+  if (window.parent === window) return;
+  window.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape' || e.defaultPrevented) return;
+    var tag = document.activeElement && document.activeElement.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    if (document.querySelector('[role="dialog"]:not([hidden]):not([aria-hidden="true"]), .modal.is-open, .drawer.is-open')) return;
+    window.parent.postMessage({ type: 'simverse:close' }, window.location.origin);
+  });
+})();
+</script>
 </body>
 </html>

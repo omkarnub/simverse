@@ -1450,7 +1450,6 @@ html.sm-gsap-ready .top-menu.staggered-menu-panel {
     opacity 0.4s cubic-bezier(0.22, 1, 0.36, 1),
     transform 0.46s cubic-bezier(0.22, 1, 0.36, 1),
     visibility 0.4s;
-  will-change: opacity, transform;
 }
 
 .sim-embed-overlay.is-open {
@@ -1458,12 +1457,14 @@ html.sm-gsap-ready .top-menu.staggered-menu-panel {
   visibility: visible;
   pointer-events: auto;
   transform: scale(1);
+  will-change: opacity, transform;
 }
 
 .sim-embed-overlay.is-closing {
   opacity: 0;
   transform: scale(1);
   pointer-events: none;
+  will-change: opacity;
   transition:
     opacity 0.24s ease-out,
     visibility 0.24s;
@@ -1490,14 +1491,28 @@ html.sm-gsap-ready .top-menu.staggered-menu-panel {
   font-weight: 500;
   letter-spacing: 0.1em;
   text-transform: uppercase;
-  padding: 6px 12px;
+  padding: 8px 14px;
+  min-height: 36px;
   cursor: pointer;
-  transition: background-color 0.16s ease, border-color 0.16s ease;
+  transition: background-color 0.16s ease, border-color 0.16s ease, transform 0.14s var(--ease-out);
 }
 
-.sim-embed-back:hover {
-  background: rgba(255, 255, 255, 0.1);
-  border-color: rgba(255, 255, 255, 0.42);
+.sim-embed-back:active {
+  transform: scale(0.97);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .sim-embed-back:hover {
+    background: rgba(255, 255, 255, 0.1);
+    border-color: rgba(255, 255, 255, 0.42);
+  }
+}
+
+@media (hover: none) and (pointer: coarse) {
+  .sim-embed-back {
+    min-height: 44px;
+    padding: 10px 16px;
+  }
 }
 
 .sim-embed-title {

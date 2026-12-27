@@ -76,6 +76,13 @@ export default defineConfig({
     target: 'es2020',
     outDir: 'dist',
     assetsInlineLimit: 0,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes('node_modules/three/')) return 'three-vendor';
+        },
+      },
+    },
   },
   server: {
     port: 5173,

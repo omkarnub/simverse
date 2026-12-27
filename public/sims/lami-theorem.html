@@ -22,7 +22,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Google+Sans+Flex:opsz,wght@6..144,1..1000&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" />
 
   <!-- GSAP (calm, non-overshooting transitions matching beam3.html) -->
-  <script defer src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
+  <script defer src="../vendor/gsap.min.js"></script>
 
   <style>
     /* =================================================================
@@ -2556,5 +2556,17 @@
       requestAnimationFrame(render3D);
     });
   </script>
+<script>
+(function () {
+  if (window.parent === window) return;
+  window.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape' || e.defaultPrevented) return;
+    var tag = document.activeElement && document.activeElement.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    if (document.querySelector('[role="dialog"]:not([hidden]):not([aria-hidden="true"]), .modal.is-open, .drawer.is-open')) return;
+    window.parent.postMessage({ type: 'simverse:close' }, window.location.origin);
+  });
+})();
+</script>
 </body>
 </html>

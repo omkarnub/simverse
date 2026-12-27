@@ -14,6 +14,7 @@ const CACHEABLE_CDN_HOSTS = new Set([
   'fonts.googleapis.com',
   'fonts.gstatic.com',
   'cdn.jsdelivr.net',
+  'unpkg.com',
 ]);
 
 function toScopedUrl(relPath) {
@@ -31,7 +32,8 @@ function isStaticAssetPath(pathname) {
     pathname.includes('/basis/') ||
     pathname.includes('/textures/') ||
     pathname.includes('/fonts/') ||
-    pathname.includes('/icons/')
+    pathname.includes('/icons/') ||
+    pathname.includes('/sims/')
   );
 }
 
@@ -113,15 +115,24 @@ self.addEventListener('fetch', (event) => {
 
   if (!isSameOrigin && !isAllowedCdn) return;
 
-  // 1. HTML Navigation: Network-first with instant offline fallback to cached app shell
+  // 1. HTML Navigation: Keep /sims/ iframe navigations isolated from the root app shell
   if (isSameOrigin && req.mode === 'navigate') {
+    const isSimPage = url.pathname.includes('/sims/');
     event.respondWith(
       fetch(req)
         .then((res) => {
-          saveToCache(event, CORE_CACHE, toScopedUrl('./'), res);
+          saveToCache(event, CORE_CACHE, isSimPage ? req.url : toScopedUrl('./'), res);
           return res;
         })
-        .catch(async () => (await matchAppShell()) || Response.error())
+        .catch(async () => {
+          const exact = await caches.match(req, { ignoreSearch: true });
+          if (exact) return exact;
+          if (!isSimPage) {
+            const shell = await matchAppShell();
+            if (shell) return shell;
+          }
+          return Response.error();
+        })
     );
     return;
   }

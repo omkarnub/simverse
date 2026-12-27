@@ -10,12 +10,6 @@ import { CameraController, CINEMA_STOPS, REGISTER_HOLD_CENTER_T, TABLE_TOUR_STOP
 import { AmbientAudio } from './core/AmbientAudio.js';
 
 import { buildRoomShell } from './room/RoomShell.js';
-import { HighModeShell } from './room/HighModeShell.js';
-import { IrradianceVolume } from './room/IrradianceVolume.js';
-import { ReflectionProbeManager } from './room/ReflectionProbeManager.js';
-import { HighMaterialsAndDecals } from './room/HighMaterialsAndDecals.js';
-import { HighLivedInProps } from './room/HighLivedInProps.js';
-import { VolumetricSunAndDust } from './room/VolumetricSunAndDust.js';
 import { buildWindowsAndSky } from './room/WindowsAndSky.js';
 import { buildChalkboardStage } from './room/ChalkboardStage.js';
 import { LightingRig } from './room/LightingRig.js';
@@ -118,16 +112,30 @@ async function bootstrap() {
   let highLivedInProps = null;
   let volumetricSun = null;
 
-  function ensureHighSystems() {
-    if (!highModeShell) highModeShell = new HighModeShell(engine.scene, loader, engine);
-    if (!irradianceVolume) irradianceVolume = new IrradianceVolume(engine.scene);
-    if (!reflectionProbes) reflectionProbes = new ReflectionProbeManager(engine);
-    if (!highMaterials) highMaterials = new HighMaterialsAndDecals(engine.scene);
-    if (!highLivedInProps) highLivedInProps = new HighLivedInProps(engine.scene, loader);
-    if (!volumetricSun) volumetricSun = new VolumetricSunAndDust(engine.scene);
+  let highSystemsPromise = null;
+  async function ensureHighSystems() {
+    if (highModeShell) return;
+    if (!highSystemsPromise) {
+      highSystemsPromise = Promise.all([
+        import('./room/HighModeShell.js'),
+        import('./room/IrradianceVolume.js'),
+        import('./room/ReflectionProbeManager.js'),
+        import('./room/HighMaterialsAndDecals.js'),
+        import('./room/HighLivedInProps.js'),
+        import('./room/VolumetricSunAndDust.js'),
+      ]).then(([mShell, mIrr, mRefl, mMat, mProps, mSun]) => {
+        if (!highModeShell) highModeShell = new mShell.HighModeShell(engine.scene, loader, engine);
+        if (!irradianceVolume) irradianceVolume = new mIrr.IrradianceVolume(engine.scene);
+        if (!reflectionProbes) reflectionProbes = new mRefl.ReflectionProbeManager(engine);
+        if (!highMaterials) highMaterials = new mMat.HighMaterialsAndDecals(engine.scene);
+        if (!highLivedInProps) highLivedInProps = new mProps.HighLivedInProps(engine.scene, loader);
+        if (!volumetricSun) volumetricSun = new mSun.VolumetricSunAndDust(engine.scene);
+      });
+    }
+    await highSystemsPromise;
   }
   if (currentQualityId === 'high') {
-    ensureHighSystems();
+    await ensureHighSystems();
   }
   const labStations = buildLabStations(engine.scene);
 
@@ -139,7 +147,7 @@ async function bootstrap() {
     roomShell.applyHighModeLook(isHigh, currentLightingId);
 
     if (isHigh) {
-      ensureHighSystems();
+      await ensureHighSystems();
       volumetricSun.setActive(true);
       volumetricSun.applyLighting(currentLightingId, lightingRig.sun.position, lightingRig.sun.target.position);
       try {
@@ -219,7 +227,7 @@ async function bootstrap() {
       .playQualityTransition(nextCfg.label, async () => {
         currentLightingId = nextLightingId;
         if (currentQualityId === 'high') {
-          ensureHighSystems();
+          await ensureHighSystems();
           await Promise.all([
             highModeShell.ensureModeAssets(currentLightingId),
             reflectionProbes.ensureModeProbes(currentLightingId),
@@ -414,7 +422,7 @@ async function bootstrap() {
         }
       } else {
         menuTl = gsapLib.timeline();
-        menuTl.to([topMenu, ...smPrelayers], { xPercent: 100, x: 0, duration: 0.32, ease: 'power3.in' });
+        menuTl.to([topMenu, ...smPrelayers], { xPercent: 100, x: 0, duration: 0.26, ease: 'power3.out' });
       }
     } else if (topMenu) {
       topMenu.style.transform = menuOpen ? 'translate3d(0, 0, 0)' : 'translate3d(100%, 0, 0)';
@@ -495,8 +503,12 @@ async function bootstrap() {
   menuContributorsLink?.addEventListener('click', (e) => {
     e.preventDefault();
     setMenuOpen(false);
-    setCreditsOpen(false);
-    cameraController.flyToNoticeBoard(1.3);
+    if (window.matchMedia('(max-width: 768px)').matches) {
+      setCreditsOpen(true);
+    } else {
+      setCreditsOpen(false);
+      cameraController.flyToNoticeBoard(1.3);
+    }
   });
 
   creditsCloseLink?.addEventListener('click', (e) => {
@@ -910,6 +922,12 @@ async function bootstrap() {
   };
 
   simEmbedClose?.addEventListener('click', closeSimEmbed);
+  window.addEventListener('message', (e) => {
+    if (e.origin !== window.location.origin) return;
+    if (e.data && e.data.type === 'simverse:close' && isSimEmbedOpen) {
+      closeSimEmbed();
+    }
+  });
 
   stationLaunchBtn?.addEventListener('click', (e) => {
     e.preventDefault();
@@ -987,7 +1005,7 @@ async function bootstrap() {
 
   function tick(now) {
     requestAnimationFrame(tick);
-    if (document.hidden) {
+    if (document.hidden || isSimEmbedOpen) {
       lastTs = now;
       return;
     }
@@ -1098,7 +1116,6 @@ async function bootstrap() {
     engine.updateOptics(focusDist, dt, elapsed, focusBlurTarget, focusCenterUv);
     ambientAudio.setGustStrength(windowsAndSky?.getGustStrength?.() ?? 0.15);
 
-    if (isSimEmbedOpen) return;
     engine.render();
   }
 

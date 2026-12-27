@@ -16,14 +16,14 @@
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
 
   <!-- GSAP 3.12.5 for Calm Ease-Out Transitions -->
-  <script defer src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
+  <script defer src="../vendor/gsap.min.js"></script>
 
   <!-- Three.js 0.160.0 Import Map (No-Build ES Modules) -->
   <script type="importmap">
     {
       "imports": {
-        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
-        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
       }
     }
   </script>
@@ -1525,24 +1525,6 @@
             <button type="button" class="icr-pred-btn" data-pred="c">C. Point <i>I</i> coincides with slider <i>B</i> and the slider momentarily stops (<i>v</i><sub>B</sub> = 0).</button>
           </div>
           <div id="theory-pred-feedback" class="icr-pred-feedback" aria-live="polite"></div>
-        </article>
-
-        <!-- Card 05: Contributors -->
-        <article class="icr-card">
-          <div class="icr-card-header">
-            <h2 class="icr-h2">Contributors</h2>
-            <span class="icr-eyebrow">05 // CREDITS</span>
-          </div>
-          <div class="icr-credits-grid">
-            <div class="icr-credit-chip">
-              <span class="icr-credit-name">Kartik Gupta</span>
-              <span class="icr-credit-role">Lead Developer &amp; Kinematics Modeling</span>
-            </div>
-            <div class="icr-credit-chip">
-              <span class="icr-credit-name">Mechanics Lab Team</span>
-              <span class="icr-credit-role">CAD Drafting Verification &amp; Review</span>
-            </div>
-          </div>
         </article>
       </div>
     </section>
@@ -3615,5 +3597,17 @@
     });
     window.addEventListener('load', initApp);
   </script>
+<script>
+(function () {
+  if (window.parent === window) return;
+  window.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape' || e.defaultPrevented) return;
+    var tag = document.activeElement && document.activeElement.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    if (document.querySelector('[role="dialog"]:not([hidden]):not([aria-hidden="true"]), .modal.is-open, .drawer.is-open')) return;
+    window.parent.postMessage({ type: 'simverse:close' }, window.location.origin);
+  });
+})();
+</script>
 </body>
 </html>

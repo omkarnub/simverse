@@ -35,7 +35,7 @@
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
 
   <!-- GSAP (calm, non-overshooting transitions) -->
-  <script defer src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
+  <script defer src="../vendor/gsap.min.js"></script>
 
   <!-- jsPDF + AutoTable (formatted PDF lab report export) -->
   <script defer src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
@@ -1533,8 +1533,6 @@
             </div>
           </div>
         </article>
-
-        <p class="contributors">Contributors: Harshit Sankhe (Lead &amp; Simulation) • Guided by Mr. Avinash Chavan • Engineering Mechanics Lab (First-Year Div. D)</p>
 
       </div>
     </section>
@@ -3398,7 +3396,7 @@
         doc.setTextColor(203, 213, 225);
         doc.setFont("helvetica", "normal");
         doc.setFontSize(8.5);
-        doc.text(`Student: Harshit Sankhe (First-Year Div. D)   |   Guide: Mr. Avinash Chavan   |   Generated: ${nowStr}`, margin, 31.5);
+        doc.text(`SimVerse Virtual Mechanics Laboratory   |   Generated: ${nowStr}`, margin, 31.5);
 
         let y = 47;
 
@@ -3614,5 +3612,17 @@
     computeEquilibrium();
     updateSimUi();
   </script>
+<script>
+(function () {
+  if (window.parent === window) return;
+  window.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape' || e.defaultPrevented) return;
+    var tag = document.activeElement && document.activeElement.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    if (document.querySelector('[role="dialog"]:not([hidden]):not([aria-hidden="true"]), .modal.is-open, .drawer.is-open')) return;
+    window.parent.postMessage({ type: 'simverse:close' }, window.location.origin);
+  });
+})();
+</script>
 </body>
 </html>

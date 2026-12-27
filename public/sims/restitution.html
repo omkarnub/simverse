@@ -17,10 +17,7 @@
   <title>Coefficient of Restitution · Physics Simulation Lab</title>
 
   <!-- PWA Meta Tags -->
-  <link rel="manifest" href="manifest.json" />
   <meta name="theme-color" content="#090909" />
-  <link rel="apple-touch-icon" href="icon.svg" />
-  <link rel="icon" type="image/svg+xml" href="icon.svg" />
 
   <script type="importmap">
   {
@@ -42,7 +39,7 @@
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
 
   <!-- GSAP (calm, non-overshooting transitions) -->
-  <script defer src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
+  <script defer src="../vendor/gsap.min.js"></script>
 
   <!-- jsPDF + AutoTable (formatted PDF lab report export) -->
   <script defer src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
@@ -1952,7 +1949,6 @@
         </article>
 
         <div class="contributors">
-          <p>Contributors:<strong> Harshit Sankhe </strong>(ECS 28, Lead Developer · sankheharshit@gmail.com) • Guided by Mr. Avinash Chavan • Saint John College of Engineering and Management, First-Year Div. D (2026–2027).</p>
           <p>Further reading: Wikipedia (Coefficient of restitution) • Physics LibreTexts Classical Mechanics (Tatum), Ch. 5.2 • Marchewka et al., <em>Physics Education</em> 56 (2021) • M.D. Dayal, <em>Engineering Mechanics</em>, §12.7.</p>
         </div>
 
@@ -4499,7 +4495,7 @@
         doc.setTextColor(210, 210, 205);
         doc.setFont("helvetica", "normal");
         doc.setFontSize(8.2);
-        doc.text(`Guide: Mr. Avinash Chavan   |   SJCEM First-Year Div. D (2026–2027)   |   Generated: ${nowStr}`, margin, 31.5);
+        doc.text(`SimVerse Virtual Mechanics Laboratory   |   Generated: ${nowStr}`, margin, 31.5);
 
         let y = 46;
 
@@ -4724,5 +4720,17 @@
     renderLogs();
     updateFooterCount();
   </script>
+<script>
+(function () {
+  if (window.parent === window) return;
+  window.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape' || e.defaultPrevented) return;
+    var tag = document.activeElement && document.activeElement.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    if (document.querySelector('[role="dialog"]:not([hidden]):not([aria-hidden="true"]), .modal.is-open, .drawer.is-open')) return;
+    window.parent.postMessage({ type: 'simverse:close' }, window.location.origin);
+  });
+})();
+</script>
 </body>
 </html>

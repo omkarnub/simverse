@@ -19,7 +19,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="theme-color" content="#090909" />
-  <title>Experiment 02 — Bell Crank Lever | Virtual Mechanics Laboratory</title>
+  <title>Experiment 03 — Bell Crank Lever | Virtual Mechanics Laboratory</title>
 
   <!-- Set saved theme before first paint to prevent theme flash -->
   <script>
@@ -47,7 +47,7 @@
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
 
   <!-- GSAP (calm, non-overshooting transitions) -->
-  <script defer src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
+  <script defer src="../vendor/gsap.min.js"></script>
 
   <!-- jsPDF + AutoTable (formatted academic PDF lab report export) -->
   <script defer src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
@@ -4331,7 +4331,7 @@ const EXPERIMENT = {
   id: 'bell-crank-lever',
   brandPrimary: 'MECHANICS LAB',
   brandSecondary: 'BELL CRANK LEVER',
-  eyebrow: 'EXPERIMENT 02 · ENGINEERING MECHANICS · VIRTUAL LABORATORY',
+  eyebrow: 'EXPERIMENT 03 · ENGINEERING MECHANICS · VIRTUAL LABORATORY',
   title: 'Bell Crank Lever Virtual Laboratory',
   subtitle:
     'Investigate static rotational equilibrium, the Principle of Moments, Mechanical Advantage, Velocity Ratio, and Efficiency on an interactive 3D bell crank lever.',
@@ -4416,14 +4416,7 @@ const EXPERIMENT = {
       ]
     }
   ],
-  contributors: [
-    {
-      name: 'Pranav Kotkar',
-      role: 'Lead Developer',
-      details:
-        'First Year · Mechanical Engineering · Div D · Roll No. 11 · St. John College of Engineering and Management, Palghar'
-    }
-  ],
+  contributors: [],
   sections: [
     { id: 'introduction', index: '01', label: 'Introduction', view: 'guide' },
     { id: 'apparatus', index: '02', label: 'Apparatus', view: 'guide' },
@@ -5545,7 +5538,7 @@ function exportBellCrankPdfReport(logic, selectedSource = 'live') {
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(8.2);
     doc.text(
-      'VIRTUAL MECHANICS LABORATORY  |  EXPERIMENT 02  |  PRINCIPLE OF MOMENTS',
+      'VIRTUAL MECHANICS LABORATORY  |  EXPERIMENT 03  |  PRINCIPLE OF MOMENTS',
       margin,
       11.5
     );
@@ -5567,7 +5560,7 @@ function exportBellCrankPdfReport(logic, selectedSource = 'live') {
     doc.setFontSize(8.2);
     doc.text(
       sanitizePdfText(
-        `Student: Pranav Kotkar (FY Mech, Div D, Roll 11)   |   SJCEM, Palghar   |   Generated: ${nowStr}`
+        `SimVerse Virtual Mechanics Laboratory   |   Generated: ${nowStr}`
       ),
       margin,
       30.5
@@ -5871,7 +5864,7 @@ function exportBellCrankPdfReport(logic, selectedSource = 'live') {
       doc.setFontSize(7.5);
       doc.setTextColor(...C_MUTED);
       doc.text(
-        'Virtual Mechanics Laboratory - Experiment 02: Bell Crank Lever',
+        'Virtual Mechanics Laboratory - Experiment 03: Bell Crank Lever',
         margin,
         pageH - 7
       );
@@ -7891,7 +7884,7 @@ function createBellCrankUI({ container, logic, callbacks }) {
   });
   creditsCard.appendChild(creditsGrid);
 
-  guideStack.append(apparatusCard, theoryCard, creditsCard);
+  guideStack.append(apparatusCard, theoryCard);
   guideContainer.append(introSection, bento, guideStack);
   guideView.appendChild(guideContainer);
 
@@ -9732,5 +9725,17 @@ if (document.readyState === 'loading') {
   bootBellCrankLab();
 }
   </script>
+<script>
+(function () {
+  if (window.parent === window) return;
+  window.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape' || e.defaultPrevented) return;
+    var tag = document.activeElement && document.activeElement.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    if (document.querySelector('[role="dialog"]:not([hidden]):not([aria-hidden="true"]), .modal.is-open, .drawer.is-open')) return;
+    window.parent.postMessage({ type: 'simverse:close' }, window.location.origin);
+  });
+})();
+</script>
 </body>
 </html>
