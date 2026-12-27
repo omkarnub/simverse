@@ -191,11 +191,11 @@ export class CameraController {
     );
 
     if (stop.id === 'register') {
-      // Pull top-down register camera cleanly higher on portrait phones so BOTH full pages are clearly visible
+      // Keep portrait register camera CLOSE & crisp so text stays large and readable edge-to-edge on phones
       const portraitT = THREE.MathUtils.clamp((1.45 - aspect) / 0.98, 0, 1);
-      outPos.y = Math.min(2.68, outPos.y + portraitT * 0.86);
-      outPos.z += portraitT * 0.025;
-      return THREE.MathUtils.clamp(THREE.MathUtils.lerp(stop.fov, fullHorizFov, 0.72), stop.fov, 64);
+      outPos.y = Math.min(2.14, outPos.y + portraitT * 0.36);
+      outPos.z += portraitT * 0.014;
+      return THREE.MathUtils.clamp(THREE.MathUtils.lerp(stop.fov, fullHorizFov, 0.56), stop.fov, 54);
     }
 
     if (stop.id === 'board') {
@@ -382,8 +382,8 @@ export class CameraController {
       if (e.deltaMode === 1) deltaY *= 32;
       else if (e.deltaMode === 2) deltaY *= 400;
 
-      // Silky normalized scroll sensitivity (1 full classroom tour ≈ ~6800px of smooth scroll)
-      const step = deltaY * 0.000145;
+      // Responsive silky scroll sensitivity (1 full classroom tour ≈ ~4100px smooth scroll)
+      const step = deltaY * 0.00024;
       this.targetProgress = THREE.MathUtils.clamp(this.targetProgress + step, 0, 1);
     };
 
@@ -433,9 +433,9 @@ export class CameraController {
       this.isPausedMidway = false;
       this.isViewingNoticeBoard = false;
 
-      // 1:1 silky touch-drag scroll mapped across the classroom journey
-      const norm = dy / Math.max(420, window.innerHeight * 0.9);
-      this.targetProgress = THREE.MathUtils.clamp(this.targetProgress + norm * 0.16, 0, 1);
+      // Responsive 1:1 silky touch-drag scroll: ~1 natural swipe reaches the chalkboard cleanly
+      const norm = dy / Math.max(360, window.innerHeight * 0.78);
+      this.targetProgress = THREE.MathUtils.clamp(this.targetProgress + norm * 0.42, 0, 1);
     };
 
     this.onTouchEnd = () => {
@@ -575,7 +575,7 @@ export class CameraController {
       baseTarget = this.pausedTarget;
       targetFov = this.pausedFov;
     } else {
-      const damping = this.prefersReducedMotion ? 1.0 : 1 - Math.exp(-5.2 * dt);
+      const damping = this.prefersReducedMotion ? 1.0 : 1 - Math.exp(-6.2 * dt);
       this.smoothProgress += (this.targetProgress - this.smoothProgress) * damping;
       if (Math.abs(this.targetProgress - this.smoothProgress) < 0.00015) {
         this.smoothProgress = this.targetProgress;

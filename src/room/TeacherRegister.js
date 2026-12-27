@@ -23,7 +23,7 @@ const ROW_HEIGHT = 242;
 
 function getQualitySpecs(qualityId) {
   if (qualityId === 'lite') {
-    return { w: 896, h: 1190, aniso: 2, bump: false, brass: false, grainCount: 350, ribbon: false };
+    return { w: 1024, h: 1360, aniso: 4, bump: false, brass: false, grainCount: 380, ribbon: false };
   }
   if (qualityId === 'high') {
     return { w: 1536, h: 2040, aniso: 16, bump: true, brass: true, grainCount: 1600, ribbon: true };
