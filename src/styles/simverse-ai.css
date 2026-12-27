@@ -853,3 +853,18 @@
     display: none;
   }
 }
+
+/* Phones: filters over a live canvas are re-rendered every frame, so use a static shadow. */
+@media (pointer: coarse), (max-width: 768px) {
+  .svai-orb-btn,
+  .svai-orb-btn:hover,
+  .svai-orb-wrap.is-voice-active .svai-orb-btn {
+    filter: none;
+  }
+  .svai-orb-host {
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.4);
+  }
+  .svai-orb-wrap.is-voice-active .svai-orb-host {
+    box-shadow: 0 0 18px rgba(130, 175, 255, 0.55);
+  }
+}

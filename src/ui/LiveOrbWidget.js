@@ -224,7 +224,7 @@ export function createLiveOrbWidget(container) {
   const mqReduce = window.matchMedia('(prefers-reduced-motion: reduce)');
 
   const resize = () => {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = Math.min(window.devicePixelRatio || 1, window.matchMedia('(pointer: coarse)').matches ? 1.5 : 2);
     const w = container.clientWidth || 56;
     const h = container.clientHeight || 56;
     const pw = Math.max(1, Math.floor(w * dpr));
@@ -251,9 +251,18 @@ export function createLiveOrbWidget(container) {
   };
   window.addEventListener('pointermove', onMove, { passive: true });
 
+  const mqMobile = window.matchMedia('(pointer: coarse), (max-width: 768px)');
+
   const tick = (now) => {
     if (destroyed) return;
     raf = requestAnimationFrame(tick);
+    // Hidden behind the open chat panel: nothing to draw.
+    if (canvas.closest('.svai-root.is-open')) {
+      last = now;
+      return;
+    }
+    // Phones: redraw at about 30fps to leave GPU time for the classroom.
+    if (mqMobile.matches && now - last < 30) return;
     if (lost || document.visibilityState === 'hidden') {
       last = now;
       return;
