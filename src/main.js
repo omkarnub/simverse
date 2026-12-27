@@ -349,18 +349,83 @@ async function bootstrap() {
   });
   const creditsCloseLink = document.getElementById('credits-close-link');
 
+  const topNavEl = document.getElementById('top-nav');
+  const smBackdrop = document.getElementById('sm-backdrop');
+  const smPrelayers = Array.from(document.querySelectorAll('.sm-prelayer'));
+  const smItemLabels = Array.from(document.querySelectorAll('#top-menu .sm-panel-itemLabel'));
+  const smNumberItems = Array.from(document.querySelectorAll('#top-menu .sm-panel-item'));
+  const smFooterControls = document.querySelector('#top-menu .sm-footer-controls');
+  const menuBars = menuTrigger ? Array.from(menuTrigger.querySelectorAll('span')) : [];
   let menuOpen = false;
+  let menuTl = null;
+
+  if (window.gsap && topMenu) {
+    document.documentElement.classList.add('sm-gsap-ready');
+    window.gsap.set([topMenu, ...smPrelayers], { xPercent: 100, x: 0 });
+    if (menuBars.length === 3) {
+      window.gsap.set(menuBars[0], { y: -6.5, rotation: 0, transformOrigin: '50% 50%' });
+      window.gsap.set(menuBars[1], { y: 0, opacity: 1, scaleX: 1, transformOrigin: '50% 50%' });
+      window.gsap.set(menuBars[2], { y: 6.5, rotation: 0, transformOrigin: '50% 50%' });
+    }
+  }
+
   const setMenuOpen = (open) => {
-    menuOpen = Boolean(open);
+    const next = Boolean(open);
+    if (next === menuOpen) return;
+    menuOpen = next;
+    topNavEl?.classList.toggle('is-menu-open', menuOpen);
     menuTrigger?.classList.toggle('is-open', menuOpen);
     menuTrigger?.setAttribute('aria-expanded', String(menuOpen));
+    menuTrigger?.setAttribute('aria-label', menuOpen ? 'Close menu' : 'Open menu');
     topMenu?.classList.toggle('is-open', menuOpen);
     topMenu?.setAttribute('aria-hidden', String(!menuOpen));
+    smBackdrop?.classList.toggle('is-open', menuOpen);
+    smBackdrop?.setAttribute('aria-hidden', String(!menuOpen));
     if (!menuOpen) {
       rateInline?.classList.remove('is-open');
       rateInline?.setAttribute('aria-hidden', 'true');
     }
+
+    const gsapLib = window.gsap;
+    if (gsapLib && topMenu) {
+      document.documentElement.classList.add('sm-gsap-ready');
+      menuTl?.kill();
+      if (menuBars.length === 3) {
+        gsapLib.to(menuBars[0], { y: menuOpen ? 0 : -6.5, rotation: menuOpen ? 45 : 0, duration: 0.34, ease: 'power3.out', overwrite: 'auto' });
+        gsapLib.to(menuBars[1], { opacity: menuOpen ? 0 : 1, scaleX: menuOpen ? 0 : 1, duration: 0.22, ease: 'power2.out', overwrite: 'auto' });
+        gsapLib.to(menuBars[2], { y: menuOpen ? 0 : 6.5, rotation: menuOpen ? -45 : 0, duration: 0.34, ease: 'power3.out', overwrite: 'auto' });
+      }
+      if (menuOpen) {
+        gsapLib.set(smItemLabels, { yPercent: 140, rotate: 10 });
+        gsapLib.set(smNumberItems, { '--sm-num-opacity': 0 });
+        if (smFooterControls) gsapLib.set(smFooterControls, { y: 25, opacity: 0 });
+        menuTl = gsapLib.timeline();
+        smPrelayers.forEach((layer, i) => {
+          menuTl.fromTo(layer, { xPercent: 100, x: 0 }, { xPercent: 0, x: 0, duration: 0.5, ease: 'power4.out' }, i * 0.07);
+        });
+        const panelStart = smPrelayers.length ? (smPrelayers.length - 1) * 0.07 + 0.08 : 0;
+        const panelDuration = 0.65;
+        menuTl.fromTo(topMenu, { xPercent: 100, x: 0 }, { xPercent: 0, x: 0, duration: panelDuration, ease: 'power4.out' }, panelStart);
+        const itemsStart = panelStart + panelDuration * 0.15;
+        menuTl.to(smItemLabels, { yPercent: 0, rotate: 0, duration: 1, ease: 'power4.out', stagger: { each: 0.1, from: 'start' } }, itemsStart);
+        menuTl.to(smNumberItems, { '--sm-num-opacity': 1, duration: 0.6, ease: 'power2.out', stagger: { each: 0.08, from: 'start' } }, itemsStart + 0.1);
+        if (smFooterControls) {
+          menuTl.to(smFooterControls, { y: 0, opacity: 1, duration: 0.55, ease: 'power3.out' }, panelStart + panelDuration * 0.4);
+        }
+      } else {
+        menuTl = gsapLib.timeline();
+        menuTl.to([topMenu, ...smPrelayers], { xPercent: 100, x: 0, duration: 0.32, ease: 'power3.in' });
+      }
+    } else if (topMenu) {
+      topMenu.style.transform = menuOpen ? 'translate3d(0, 0, 0)' : 'translate3d(100%, 0, 0)';
+      smPrelayers.forEach((layer, i) => {
+        layer.style.transitionDelay = menuOpen ? `${i * 70}ms` : '0ms';
+        layer.style.transform = menuOpen ? 'translate3d(0, 0, 0)' : 'translate3d(100%, 0, 0)';
+      });
+    }
   };
+
+  smBackdrop?.addEventListener('click', () => setMenuOpen(false));
 
   const setCreditsOpen = (open) => {
     const isOpen = Boolean(open);
