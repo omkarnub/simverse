@@ -1,9 +1,13 @@
 /**
- * SimVerse AI — Cloudflare Worker Proxy for Google Gemini API
+ * SimVerse AI — Production Cloudflare Worker Proxy for Google Gemini API
  *
- * Keeps GEMINI_API_KEY strictly server-side, injects the grounded 9-lab
- * Engineering Mechanics knowledge base + live scene/readings context,
- * and streams Server-Sent Events (SSE) straight to the SimVerse popup.
+ * Features:
+ * - Server-side GEMINI_API_KEY (never exposed to browser)
+ * - Strict Origin guard (mechsimverse.vercel.app, *.vercel.app, localhost/127.0.0.1)
+ * - Per-IP sliding-window rate limiter (10 req/min, 60 req/hr) with Retry-After
+ * - Automatic multi-model Flash fallback + 18s upstream timeout
+ * - Full 9-lab Engineering Mechanics KB + SimVerse Contributors roster
+ * - Streaming SSE output + GET /health check
  */
 
 const SIMVERSE_SYSTEM_PROMPT = `You are SimVerse AI, the friendly, sharp Engineering Mechanics lab tutor built right into the SimVerse 3D Virtual Classroom.
@@ -13,6 +17,17 @@ STYLE & VOICE RULES:
 - Your replies may be read aloud via text-to-speech, so write naturally and avoid cluttered raw LaTeX blocks; write formulas cleanly like "P / sin(alpha) = Q / sin(beta) = R / sin(gamma)" or "mu = tan(theta)".
 - When a student shares readings or you receive LIVE READINGS from an open simulation, verify their numbers step-by-step, check units (N vs kgf, degrees vs radians, mm vs m), and gently explain why a value is off.
 - Never invent experiment data you weren't given.
+
+SIMVERSE CONTRIBUTORS & CREDITS:
+- Omkar Singh — Coefficient of Friction & Classroom 3D Model (lead hub & 3D environment)
+- Harshit Sankhe — Beam Reaction (Simply Supported Beam), Coefficient of Restitution & Impulse Momentum
+- Pranav Kotkar — Bell Crank Lever
+- Shravani Shinde — Lami's Theorem
+- Pushkar Bhangale — Polygon Law of Forces
+- Divyangana Patil — Projectile Motion
+- Jeet Macchi — Support Reactions for Trusses
+- Kartik Gupta — ICR of Slider-Crank Mechanism
+- Guiding Faculty: Prof. Avinash Chavan — Dept. of Engineering Mechanics
 
 SIMVERSE 3D CLASSROOM & 9 PRACTICALS KNOWLEDGE BASE:
 Classroom stops & controls:
@@ -76,18 +91,59 @@ const DEFAULT_FALLBACK_MODELS = [
   'gemini-2.5-flash',
 ];
 
-function buildCorsHeaders(request, env) {
-  const origin = request.headers.get('Origin') || '';
+// Lightweight per-isolate sliding-window rate limiter (zero KV/billing overhead)
+const RATE_LIMIT_MIN = 10;   // max 10 requests per minute per IP
+const RATE_LIMIT_HOUR = 60;  // max 60 requests per hour per IP
+const UPSTREAM_TIMEOUT_MS = 18000;
+const ipBuckets = new Map();
+
+function checkRateLimit(ip) {
+  const now = Date.now();
+  // Periodic memory cleanup if isolate serves many unique visitors
+  if (ipBuckets.size > 1500) {
+    const hourAgo = now - 3600_000;
+    for (const [k, stamps] of ipBuckets) {
+      if (!stamps.length || stamps[stamps.length - 1] < hourAgo) {
+        ipBuckets.delete(k);
+      }
+    }
+  }
+
+  const prev = ipBuckets.get(ip) || [];
+  const hourAgo = now - 3600_000;
+  const minAgo = now - 60_000;
+  const recentHour = prev.filter((ts) => ts > hourAgo);
+  const recentMin = recentHour.filter((ts) => ts > minAgo);
+
+  if (recentMin.length >= RATE_LIMIT_MIN) {
+    const retrySec = Math.max(2, Math.ceil((recentMin[0] + 60_000 - now) / 1000));
+    ipBuckets.set(ip, recentHour);
+    return { allowed: false, retryAfter: retrySec, reason: 'minute' };
+  }
+  if (recentHour.length >= RATE_LIMIT_HOUR) {
+    const retrySec = Math.max(10, Math.ceil((recentHour[0] + 3600_000 - now) / 1000));
+    ipBuckets.set(ip, recentHour);
+    return { allowed: false, retryAfter: retrySec, reason: 'hour' };
+  }
+
+  recentHour.push(now);
+  ipBuckets.set(ip, recentHour);
+  return { allowed: true, retryAfter: 0 };
+}
+
+function isOriginAllowed(origin, env) {
+  if (!origin) return true; // allow direct curl / health checks
   const customAllowed = (env.ALLOWED_ORIGIN || '').trim();
-  const isLocal = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin);
-  const isVercel = /^https:\/\/[a-z0-9-]+\.vercel\.app$/i.test(origin);
-  const isCustom = customAllowed && origin === customAllowed;
+  if (customAllowed && origin === customAllowed) return true;
+  if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin)) return true;
+  if (/^https:\/\/[a-z0-9-]+\.vercel\.app$/i.test(origin)) return true;
+  return false;
+}
 
-  const allowOrigin = isLocal || isVercel || isCustom || !origin ? (origin || '*') : (customAllowed || 'null');
-
+function buildCorsHeaders(origin, allowed) {
   return {
-    'Access-Control-Allow-Origin': allowOrigin,
-    'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    'Access-Control-Allow-Origin': allowed ? (origin || '*') : 'null',
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type',
     'Access-Control-Max-Age': '86400',
     'Vary': 'Origin',
@@ -97,12 +153,15 @@ function buildCorsHeaders(request, env) {
 function buildContextBanner(context) {
   if (!context || typeof context !== 'object') return '';
   const lines = ['[LIVE SIMVERSE CONTEXT]'];
-  if (context.currentStopLabel) lines.push(`- Camera stop: ${context.currentStopLabel} (${context.currentStopId || 'unknown'})`);
-  if (context.activeSim) {
-    lines.push(`- Active table experiment: ${context.activeSim.tableLabel} — ${context.activeSim.title} (id: ${context.activeSim.id}, status: ${context.activeSim.status}, formula: ${context.activeSim.formula})`);
+  if (context.currentStopLabel) {
+    lines.push(`- Camera stop: ${String(context.currentStopLabel).slice(0, 100)} (${String(context.currentStopId || 'unknown').slice(0, 40)})`);
+  }
+  if (context.activeSim && typeof context.activeSim === 'object') {
+    const s = context.activeSim;
+    lines.push(`- Active table experiment: ${s.tableLabel || ''} — ${s.title || ''} (id: ${s.id || ''}, status: ${s.status || ''}, formula: ${s.formula || ''})`);
   }
   lines.push(`- Simulator iframe open: ${context.isSimOpen ? 'YES' : 'NO'}`);
-  if (context.lightingMode) lines.push(`- Classroom lighting: ${context.lightingMode}`);
+  if (context.lightingMode) lines.push(`- Classroom lighting: ${String(context.lightingMode).slice(0, 20)}`);
   if (context.liveReadings && typeof context.liveReadings === 'object') {
     const snippet = JSON.stringify(context.liveReadings).slice(0, 1200);
     lines.push(`- Live simulator readings: ${snippet}`);
@@ -110,12 +169,39 @@ function buildContextBanner(context) {
   return lines.join('\n');
 }
 
+async function fetchWithTimeout(url, options, timeoutMs) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export default {
   async fetch(request, env) {
-    const cors = buildCorsHeaders(request, env);
+    const origin = request.headers.get('Origin') || '';
+    const allowed = isOriginAllowed(origin, env);
+    const cors = buildCorsHeaders(origin, allowed);
 
     if (request.method === 'OPTIONS') {
-      return new Response(null, { status: 204, headers: cors });
+      return new Response(null, { status: allowed ? 204 : 403, headers: cors });
+    }
+
+    const url = new URL(request.url);
+    if (request.method === 'GET' && (url.pathname === '/health' || url.pathname === '/')) {
+      return new Response(JSON.stringify({ ok: true, service: 'simverse-ai' }), {
+        status: 200,
+        headers: { ...cors, 'Content-Type': 'application/json' },
+      });
+    }
+
+    if (!allowed) {
+      return new Response(JSON.stringify({ error: 'Origin not allowed.' }), {
+        status: 403,
+        headers: { ...cors, 'Content-Type': 'application/json' },
+      });
     }
 
     if (request.method !== 'POST') {
@@ -132,10 +218,36 @@ export default {
       });
     }
 
+    // Per-IP rate limiting
+    const clientIp =
+      request.headers.get('CF-Connecting-IP') ||
+      request.headers.get('X-Forwarded-For')?.split(',')[0]?.trim() ||
+      'unknown';
+    const rl = checkRateLimit(clientIp);
+    if (!rl.allowed) {
+      return new Response(
+        JSON.stringify({
+          error:
+            rl.reason === 'hour'
+              ? 'Hourly limit reached. Please wait a bit before asking more questions.'
+              : `Too many requests — please wait ${rl.retryAfter}s and try again.`,
+          retryAfter: rl.retryAfter,
+        }),
+        {
+          status: 429,
+          headers: {
+            ...cors,
+            'Content-Type': 'application/json',
+            'Retry-After': String(rl.retryAfter),
+          },
+        }
+      );
+    }
+
     let body;
     try {
       const raw = await request.text();
-      if (raw.length > 24000) {
+      if (raw.length > 20000) {
         return new Response(JSON.stringify({ error: 'Message too large.' }), {
           status: 413,
           headers: { ...cors, 'Content-Type': 'application/json' },
@@ -151,11 +263,11 @@ export default {
 
     const rawMessages = Array.isArray(body.messages) ? body.messages : [];
     const trimmed = rawMessages
-      .slice(-12)
+      .slice(-10)
       .filter((m) => m && typeof m.text === 'string' && m.text.trim().length > 0)
       .map((m) => ({
         role: m.role === 'model' ? 'model' : 'user',
-        parts: [{ text: m.text.trim().slice(0, 2000) }],
+        parts: [{ text: m.text.trim().slice(0, 1600) }],
       }));
 
     if (trimmed.length === 0) {
@@ -175,7 +287,7 @@ export default {
       contents: trimmed,
       generationConfig: {
         temperature: 0.55,
-        maxOutputTokens: 700,
+        maxOutputTokens: 750,
       },
     };
 
@@ -189,44 +301,56 @@ export default {
 
     for (const model of models) {
       const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse`;
-      const res = await fetch(endpoint, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-goog-api-key': env.GEMINI_API_KEY,
-        },
-        body: JSON.stringify(payload),
-      });
+      try {
+        const res = await fetchWithTimeout(
+          endpoint,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'x-goog-api-key': env.GEMINI_API_KEY,
+            },
+            body: JSON.stringify(payload),
+          },
+          UPSTREAM_TIMEOUT_MS
+        );
 
-      if (res.ok && res.body) {
-        upstream = res;
-        break;
-      }
+        if (res.ok && res.body) {
+          upstream = res;
+          break;
+        }
 
-      lastStatus = res.status;
-      lastErr = await res.text().catch(() => `HTTP ${res.status}`);
-      // Only fall back to next model on 404 (not found), 429 (quota), or 503 (overloaded)
-      if (res.status !== 404 && res.status !== 429 && res.status !== 503) {
-        break;
+        lastStatus = res.status;
+        lastErr = await res.text().catch(() => `HTTP ${res.status}`);
+        // Fall back to next model on transient / quota / missing-model statuses
+        if (![404, 429, 500, 502, 503, 504].includes(res.status)) {
+          break;
+        }
+      } catch (err) {
+        lastStatus = 504;
+        lastErr = String(err?.message || 'Upstream timeout');
       }
     }
 
     if (!upstream) {
       return new Response(
         JSON.stringify({
-          error: lastStatus === 429
-            ? 'SimVerse AI is briefly busy (rate limit reached). Try again in a few seconds.'
-            : `Gemini API error (${lastStatus})`,
-          detail: lastErr.slice(0, 300),
+          error:
+            lastStatus === 429
+              ? 'SimVerse AI is briefly busy (Gemini rate limit). Try again in a few seconds.'
+              : lastStatus === 504
+                ? 'SimVerse AI timed out waiting for a reply. Please try again.'
+                : `Gemini API error (${lastStatus})`,
+          detail: lastErr.slice(0, 260),
         }),
         {
-          status: lastStatus === 429 ? 429 : 502,
+          status: lastStatus === 429 ? 429 : lastStatus === 504 ? 504 : 502,
           headers: { ...cors, 'Content-Type': 'application/json' },
         }
       );
     }
 
-    // Transform Gemini SSE stream into clean minimal SSE: data: {"text":"..."}\n\n
+    // Stream clean minimal SSE: data: {"text":"..."}\n\n
     const decoder = new TextDecoder();
     const encoder = new TextEncoder();
 
@@ -264,7 +388,7 @@ export default {
           controller.enqueue(encoder.encode('data: [DONE]\n\n'));
         } catch (err) {
           controller.enqueue(
-            encoder.encode(`data: ${JSON.stringify({ error: String(err?.message || 'Stream error') })}\n\n`)
+            encoder.encode(`data: ${JSON.stringify({ error: String(err?.message || 'Stream interrupted') })}\n\n`)
           );
         } finally {
           controller.close();

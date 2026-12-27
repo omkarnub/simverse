@@ -1,11 +1,16 @@
 import '../styles/simverse-ai.css';
 
+const DEFAULT_WORKER_URL = 'https://simverse-ai.126omkar4024.workers.dev';
+const HISTORY_STORAGE_KEY = 'simverse_ai_history_v1';
+const MIN_SEND_INTERVAL_MS = 1200;
+const CLIENT_TIMEOUT_MS = 25000;
 const ACTION_REGEX = /\[\[ACTION:([a-z_]+)(?::([a-z0-9_-]+))?\]\]/gi;
 
 const SVG_MIC = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>`;
 const SVG_SEND = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>`;
 const SVG_VOL_ON = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>`;
 const SVG_VOL_OFF = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="22" x2="16" y1="9" y2="15"/><line x1="16" x2="22" y1="9" y2="15"/></svg>`;
+const SVG_TRASH = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>`;
 const SVG_CLOSE = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`;
 
 function escapeHtml(str) {
@@ -39,8 +44,7 @@ function sanitizeForSpeech(text) {
 }
 
 /**
- * Local fallback router so voice/text navigation still works even offline
- * or before VITE_SIMVERSE_AI_URL is configured.
+ * Local fallback router so voice/text navigation works even when completely offline.
  */
 function matchLocalNavIntent(text) {
   const q = text.toLowerCase();
@@ -90,11 +94,33 @@ function matchLocalNavIntent(text) {
   return null;
 }
 
+function loadSavedHistory() {
+  try {
+    const raw = window.sessionStorage.getItem(HISTORY_STORAGE_KEY);
+    if (!raw) return [];
+    const arr = JSON.parse(raw);
+    if (!Array.isArray(arr)) return [];
+    return arr
+      .filter((m) => m && (m.role === 'user' || m.role === 'model') && typeof m.text === 'string')
+      .slice(-12);
+  } catch {
+    return [];
+  }
+}
+
+function saveHistory(history) {
+  try {
+    window.sessionStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(history.slice(-12)));
+  } catch {
+    // ignore quota/private-mode errors
+  }
+}
+
 /**
  * Mounts the voice-enabled SimVerse AI floating assistant.
  */
 export function initSimVerseAI({
-  workerUrl = import.meta.env.VITE_SIMVERSE_AI_URL || '',
+  workerUrl = import.meta.env.VITE_SIMVERSE_AI_URL || DEFAULT_WORKER_URL,
   getContext,
   requestLiveReadings,
   onNavigate,
@@ -122,6 +148,7 @@ export function initSimVerseAI({
         </div>
         <div class="svai-header-actions">
           <button type="button" class="svai-icon-btn is-active" data-voice-toggle title="Toggle voice replies" aria-label="Toggle voice replies">${SVG_VOL_ON}</button>
+          <button type="button" class="svai-icon-btn" data-clear title="Clear chat" aria-label="Clear chat">${SVG_TRASH}</button>
           <button type="button" class="svai-icon-btn" data-close title="Close (Esc)" aria-label="Close SimVerse AI">${SVG_CLOSE}</button>
         </div>
       </header>
@@ -143,6 +170,7 @@ export function initSimVerseAI({
   const panel = root.querySelector('.svai-panel');
   const badge = root.querySelector('[data-context-badge]');
   const voiceToggleBtn = root.querySelector('[data-voice-toggle]');
+  const clearBtn = root.querySelector('[data-clear]');
   const closeBtn = root.querySelector('[data-close]');
   const messagesEl = root.querySelector('[data-messages]');
   const chipsEl = root.querySelector('[data-chips]');
@@ -160,7 +188,9 @@ export function initSimVerseAI({
   let isStreaming = false;
   let voiceRepliesEnabled = true;
   let isListening = false;
-  const history = [];
+  let lastSendTs = 0;
+  let activeAbort = null;
+  const history = loadSavedHistory();
 
   // Speech Synthesis (TTS) sentence queue
   const synth = typeof window !== 'undefined' ? window.speechSynthesis : null;
@@ -274,6 +304,15 @@ export function initSimVerseAI({
     return el;
   }
 
+  function renderInitialMessages() {
+    messagesEl.innerHTML = '';
+    appendMessage(
+      'ai',
+      "Hi! I'm **SimVerse AI**. Ask me to explain any experiment, check your readings, quiz you for viva, or navigate around the classroom—by typing or voice."
+    );
+    history.forEach((m) => appendMessage(m.role === 'user' ? 'user' : 'ai', m.text));
+  }
+
   function updateContextUI() {
     const ctx = getContext?.() || {};
     if (ctx.isSimOpen && ctx.activeSim) {
@@ -294,8 +333,8 @@ export function initSimVerseAI({
       : [
           'What can I explore here?',
           'Take me to Friction lab',
-          'Explain Lami\'s Theorem',
-          'Switch to Morning',
+          "Explain Lami's Theorem",
+          'Who are the contributors?',
         ];
 
     chipsEl.innerHTML = '';
@@ -329,10 +368,7 @@ export function initSimVerseAI({
     if (isOpen) {
       updateContextUI();
       if (messagesEl.children.length === 0) {
-        appendMessage(
-          'ai',
-          'Hi! I\'m **SimVerse AI**. Ask me to explain any experiment, check your readings, quiz you for viva, or navigate around the classroom—by typing or voice.'
-        );
+        renderInitialMessages();
       }
       window.setTimeout(() => inputEl.focus(), 140);
     } else {
@@ -344,26 +380,17 @@ export function initSimVerseAI({
     const text = String(rawText || '').trim();
     if (!text || isStreaming) return;
 
+    const now = Date.now();
+    if (now - lastSendTs < MIN_SEND_INTERVAL_MS) return;
+    lastSendTs = now;
+
     stopSpeaking();
     inputEl.value = '';
     appendMessage('user', text);
     history.push({ role: 'user', text });
+    saveHistory(history);
 
-    // If Worker URL isn't configured yet, handle local navigation immediately & explain how to connect
-    const endpoint = String(workerUrl || '').trim();
-    if (!endpoint) {
-      const local = matchLocalNavIntent(text);
-      if (local) {
-        appendMessage('ai', local.reply);
-        speakChunk(local.reply);
-        executeActions(`[[ACTION:${local.action}${local.arg ? ':' + local.arg : ''}]]`);
-        return;
-      }
-      const msg =
-        'Local navigation works right now (try **"go to friction"** or **"switch to morning"**). To unlock full Gemini AI tutoring, deploy `cloudflare-worker/` and set `VITE_SIMVERSE_AI_URL` in `.env` and Vercel.';
-      appendMessage('ai', msg);
-      return;
-    }
+    const endpoint = String(workerUrl || DEFAULT_WORKER_URL).trim();
 
     isStreaming = true;
     sendBtn.disabled = true;
@@ -380,11 +407,15 @@ export function initSimVerseAI({
 
     const aiEl = appendMessage('ai', '…');
     let fullReply = '';
+    const controller = new AbortController();
+    activeAbort = controller;
+    const timeoutId = window.setTimeout(() => controller.abort(), CLIENT_TIMEOUT_MS);
 
     try {
       const res = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
         body: JSON.stringify({
           messages: history.slice(-10),
           context: ctx,
@@ -393,6 +424,10 @@ export function initSimVerseAI({
 
       if (!res.ok) {
         const errJson = await res.json().catch(() => ({}));
+        if (res.status === 429) {
+          const wait = errJson.retryAfter || res.headers.get('Retry-After') || 5;
+          throw new Error(errJson.error || `Too many requests — please wait ${wait}s.`);
+        }
         throw new Error(errJson.error || `Request failed (${res.status})`);
       }
 
@@ -432,6 +467,7 @@ export function initSimVerseAI({
       flushSpeakableSentences(fullReply, true);
       executeActions(fullReply);
       history.push({ role: 'model', text: finalVisible });
+      saveHistory(history);
       window.setTimeout(updateContextUI, 350);
     } catch (err) {
       // Offline / error fallback for navigation commands
@@ -440,12 +476,16 @@ export function initSimVerseAI({
         aiEl.innerHTML = renderSimpleMarkdown(local.reply);
         speakChunk(local.reply);
         executeActions(`[[ACTION:${local.action}${local.arg ? ':' + local.arg : ''}]]`);
+      } else if (err?.name === 'AbortError') {
+        aiEl.innerHTML = renderSimpleMarkdown('Request timed out—please try asking again.');
       } else {
         aiEl.innerHTML = renderSimpleMarkdown(
-          `Couldn't reach SimVerse AI right now (${err?.message || 'network error'}). Try again in a moment.`
+          `${err?.message || "Couldn't reach SimVerse AI right now. Try again in a moment."}`
         );
       }
     } finally {
+      window.clearTimeout(timeoutId);
+      activeAbort = null;
       isStreaming = false;
       sendBtn.disabled = false;
     }
@@ -461,6 +501,14 @@ export function initSimVerseAI({
   });
 
   closeBtn.addEventListener('click', () => setOpen(false));
+
+  clearBtn.addEventListener('click', () => {
+    if (activeAbort) activeAbort.abort();
+    stopSpeaking();
+    history.length = 0;
+    saveHistory(history);
+    renderInitialMessages();
+  });
 
   voiceToggleBtn.addEventListener('click', () => {
     voiceRepliesEnabled = !voiceRepliesEnabled;
