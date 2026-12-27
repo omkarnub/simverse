@@ -83,6 +83,29 @@ function smootherstep(x) {
   return t * t * t * (t * (t * 6 - 15) + 10);
 }
 
+const MAX_STOP_U = CINEMA_STOPS.length - 1;
+
+function chapterUToRailT(u) {
+  const clamped = THREE.MathUtils.clamp(u, 0, MAX_STOP_U);
+  const i0 = Math.floor(clamped);
+  const i1 = Math.min(MAX_STOP_U, i0 + 1);
+  const frac = clamped - i0;
+  return THREE.MathUtils.lerp(CINEMA_STOPS[i0].t, CINEMA_STOPS[i1].t, frac);
+}
+
+function railTToChapterU(t) {
+  const clamped = THREE.MathUtils.clamp(t, 0, 1);
+  for (let i = 0; i < MAX_STOP_U; i++) {
+    const t0 = CINEMA_STOPS[i].t;
+    const t1 = CINEMA_STOPS[i + 1].t;
+    if (clamped <= t1 || i === MAX_STOP_U - 1) {
+      const span = Math.max(0.0001, t1 - t0);
+      return i + THREE.MathUtils.clamp((clamped - t0) / span, 0, 1);
+    }
+  }
+  return MAX_STOP_U;
+}
+
 /**
  * Ultra-controlled, slow & steady cinema camera controller:
  * - Overhead-to-eye-level intro crane descent
@@ -142,6 +165,13 @@ export class CameraController {
     this.onKeyIntercept = null;
     this.targetProgress = 0;
     this.smoothProgress = 0;
+    this.targetU = 0;
+    this.smoothU = 0;
+    this._scrollTween = null;
+    this._wheelSettleTimer = null;
+    this._lastWheelTs = 0;
+    this._wheelStartU = 0;
+    this._wheelDir = 0;
     this.cooldownUntil = 0;
     this._wheelAccum = 0;
     this._wheelResetTs = 0;
@@ -238,9 +268,11 @@ export class CameraController {
     this.startFov = this.camera.fov;
     this.endFov = this._computeResponsivePose(idx, this.endPos, this.endTarget);
 
+    this._cancelScrollSettle();
     this.startRailT = this.smoothProgress;
     this.endRailT = stop.t;
     this.targetProgress = stop.t;
+    this.targetU = idx;
     this.syncRailDuringAnim = true;
 
     this.animMode = 'smoother';
@@ -250,6 +282,8 @@ export class CameraController {
     this._onAnimComplete = () => {
       this.smoothProgress = stop.t;
       this.targetProgress = stop.t;
+      this.smoothU = idx;
+      this.targetU = idx;
       this.railEnabled = true;
       this.cooldownUntil = 0;
       this._wheelAccum = 0;
@@ -287,8 +321,11 @@ export class CameraController {
         bestIdx = idx;
       }
     });
+    this._cancelScrollSettle();
     this.currentStopIndex = bestIdx;
     this.targetProgress = this.smoothProgress;
+    this.smoothU = railTToChapterU(this.smoothProgress);
+    this.targetU = this.smoothU;
     this.railEnabled = true;
     this.cooldownUntil = 0;
     this._wheelAccum = 0;
@@ -367,17 +404,58 @@ export class CameraController {
       this.pointer.y = (e.clientY / window.innerHeight) * 2 - 1;
     };
 
+    this._cancelScrollSettle = () => {
+      if (this._scrollTween) {
+        this._scrollTween.kill();
+        this._scrollTween = null;
+      }
+      if (this._wheelSettleTimer) {
+        window.clearTimeout(this._wheelSettleTimer);
+        this._wheelSettleTimer = null;
+      }
+    };
+
+    this._glideToChapter = (destStop, duration = 0.88) => {
+      this._cancelScrollSettle();
+      const targetStop = THREE.MathUtils.clamp(Math.round(destStop), 0, MAX_STOP_U);
+      const dist = Math.abs(targetStop - this.smoothU);
+      if (this.prefersReducedMotion || dist < 0.002) {
+        this.targetU = targetStop;
+        this.smoothU = targetStop;
+        this.targetProgress = chapterUToRailT(targetStop);
+        this.smoothProgress = this.targetProgress;
+        return;
+      }
+      const dur = THREE.MathUtils.clamp(duration * (0.55 + 0.55 * dist), 0.45, 1.05);
+      if (window.gsap) {
+        this._scrollTween = window.gsap.to(this, {
+          targetU: targetStop,
+          duration: dur,
+          ease: 'power3.out',
+          overwrite: 'auto',
+          onComplete: () => {
+            this._scrollTween = null;
+          },
+        });
+      } else {
+        this.targetU = targetStop;
+      }
+    };
+
     this.onWheel = (e) => {
       if (!this.railEnabled || this.railLocked) return;
       e.preventDefault();
       if (e.deltaY === 0) return;
 
-      // Immediately release any programmatic flight or notice-board view for buttery Lenis/GSAP continuous scroll
+      // Interrupt any programmatic flight or GSAP settle cleanly
       if (this.isAnimating) {
         this.isAnimating = false;
         this.syncRailDuringAnim = false;
         this._onAnimComplete = null;
+        this.smoothU = railTToChapterU(this.smoothProgress);
+        this.targetU = this.smoothU;
       }
+      this._cancelScrollSettle();
       this.isPausedMidway = false;
       this.isViewingNoticeBoard = false;
 
@@ -385,9 +463,33 @@ export class CameraController {
       if (e.deltaMode === 1) deltaY *= 32;
       else if (e.deltaMode === 2) deltaY *= 400;
 
-      // Responsive silky scroll sensitivity (1 full classroom tour ≈ ~4100px smooth scroll)
-      const step = deltaY * 0.00024;
-      this.targetProgress = THREE.MathUtils.clamp(this.targetProgress + step, 0, 1);
+      const now = performance.now();
+      const dir = Math.sign(deltaY);
+      // Start a fresh 1-section gesture window after 240ms idle or direction change
+      if (now - this._lastWheelTs > 240 || (this._wheelDir !== 0 && dir !== this._wheelDir)) {
+        this._wheelStartU = this.smoothU;
+        this._wheelDir = dir;
+      }
+      this._lastWheelTs = now;
+
+      // Uniform chapter-space step: effortless (~500px = 1 section), hard-capped to +/-1 section per gesture
+      const du = deltaY * 0.0020;
+      const minU = Math.max(0, Math.round(this._wheelStartU) - 1);
+      const maxU = Math.min(MAX_STOP_U, Math.round(this._wheelStartU) + 1);
+      this.targetU = THREE.MathUtils.clamp(this.targetU + du, minU, maxU);
+      this.targetProgress = chapterUToRailT(this.targetU);
+
+      // Softly GSAP-settle onto the intended section once wheel input pauses
+      this._wheelSettleTimer = window.setTimeout(() => {
+        this._wheelSettleTimer = null;
+        const moved = this.targetU - this._wheelStartU;
+        const baseStop = Math.round(this._wheelStartU);
+        let destStop = baseStop;
+        if (Math.abs(moved) >= 0.14) {
+          destStop = THREE.MathUtils.clamp(baseStop + Math.sign(moved), 0, MAX_STOP_U);
+        }
+        this._glideToChapter(destStop, 0.82);
+      }, 130);
     };
 
     this.onKeyDown = (e) => {
@@ -416,23 +518,31 @@ export class CameraController {
     };
 
     this._isTouching = false;
-    this._touchCoastVel = 0;
+    this._touchStartU = 0;
+    this._touchVelocityU = 0;
 
     this.onTouchStart = (e) => {
       if (!this.railEnabled || this.railLocked || e.touches.length !== 1) {
         this._isTouching = false;
         this._touchStartY = null;
         this._lastTouchY = null;
-        this._touchVelocity = 0;
-        this._touchCoastVel = 0;
+        this._touchVelocityU = 0;
         return;
+      }
+      this._cancelScrollSettle();
+      if (this.isAnimating) {
+        this.isAnimating = false;
+        this.syncRailDuringAnim = false;
+        this._onAnimComplete = null;
+        this.smoothU = railTToChapterU(this.smoothProgress);
       }
       this._isTouching = true;
       this._touchStartY = e.touches[0].clientY;
       this._lastTouchY = e.touches[0].clientY;
       this._lastTouchTime = performance.now();
-      this._touchVelocity = 0;
-      this._touchCoastVel = 0; // catch mid-coast immediately
+      this._touchStartU = this.smoothU;
+      this.targetU = this.smoothU;
+      this._touchVelocityU = 0;
     };
 
     this.onTouchMove = (e) => {
@@ -448,45 +558,56 @@ export class CameraController {
       this._lastTouchY = currY;
       if (Math.abs(dy) < 0.35) return;
 
-      if (this.isAnimating) {
-        this.isAnimating = false;
-        this.syncRailDuringAnim = false;
-        this._onAnimComplete = null;
-      }
       this.isPausedMidway = false;
       this.isViewingNoticeBoard = false;
 
-      // Silky native-feel touch drag with smoothed velocity tracking
+      // Normalized chapter drag: ~40% screen height = 1 full section, hard-capped to +/-1 section per swipe
       const now = performance.now();
       const dtSec = Math.max(0.008, Math.min(0.08, (now - this._lastTouchTime) * 0.001));
       this._lastTouchTime = now;
-      const norm = dy / Math.max(360, window.innerHeight * 0.78);
-      const step = norm * 0.30;
-      this.targetProgress = THREE.MathUtils.clamp(this.targetProgress + step, 0, 1);
-      const instVel = THREE.MathUtils.clamp(step / dtSec, -1.6, 1.6);
-      this._touchVelocity = THREE.MathUtils.lerp(this._touchVelocity, instVel, 0.45);
+      const du = dy / Math.max(220, window.innerHeight * 0.40);
+      const baseStop = Math.round(this._touchStartU);
+      const minU = Math.max(0, baseStop - 1);
+      const maxU = Math.min(MAX_STOP_U, baseStop + 1);
+      this.targetU = THREE.MathUtils.clamp(this.targetU + du, minU, maxU);
+      this.targetProgress = chapterUToRailT(this.targetU);
+
+      const instVelU = THREE.MathUtils.clamp(du / dtSec, -4.5, 4.5);
+      this._touchVelocityU = THREE.MathUtils.lerp(this._touchVelocityU, instVelU, 0.45);
     };
 
     this.onTouchEnd = () => {
+      if (!this._isTouching) return;
       this._isTouching = false;
       const now = performance.now();
-      const stale = this._lastTouchTime > 0 && now - this._lastTouchTime > 110;
-      if (!stale && this.railEnabled && !this.railLocked && Math.abs(this._touchVelocity) > 0.025) {
-        this._touchCoastVel = THREE.MathUtils.clamp(this._touchVelocity * 0.65, -0.95, 0.95);
-      } else {
-        this._touchCoastVel = 0;
+      const stale = this._lastTouchTime > 0 && now - this._lastTouchTime > 120;
+      const moved = this.targetU - this._touchStartU;
+      const velU = stale ? 0 : this._touchVelocityU;
+      const baseStop = Math.round(this._touchStartU);
+
+      let destStop = baseStop;
+      // Effortless threshold: >=16% drag OR a gentle flick smoothly glides to the exact next/prev section (never skips 2!)
+      if (Math.abs(moved) >= 0.16 || Math.abs(velU) >= 0.45) {
+        const dir = Math.sign(Math.abs(moved) >= 0.06 ? moved : velU);
+        destStop = THREE.MathUtils.clamp(baseStop + dir, 0, MAX_STOP_U);
+      }
+
+      if (this.railEnabled && !this.railLocked) {
+        this._glideToChapter(destStop, 0.88);
       }
       this._touchStartY = null;
       this._lastTouchY = null;
-      this._touchVelocity = 0;
+      this._touchVelocityU = 0;
     };
 
     this.onTouchCancel = () => {
       this._isTouching = false;
       this._touchStartY = null;
       this._lastTouchY = null;
-      this._touchVelocity = 0;
-      this._touchCoastVel = 0;
+      this._touchVelocityU = 0;
+      if (this.railEnabled && !this.railLocked) {
+        this._glideToChapter(Math.round(this.smoothU), 0.65);
+      }
     };
 
     window.addEventListener('pointermove', this.onPointerMove, { passive: true });
@@ -622,24 +743,15 @@ export class CameraController {
       baseTarget = this.pausedTarget;
       targetFov = this.pausedFov;
     } else {
-      // Integrate smooth inertial coasting after touch flick release
-      if (!this._isTouching && Math.abs(this._touchCoastVel) > 0.0015) {
-        this.targetProgress = THREE.MathUtils.clamp(
-          this.targetProgress + this._touchCoastVel * dt,
-          0,
-          1
-        );
-        this._touchCoastVel *= Math.exp(-4.6 * dt);
-        if (this.targetProgress <= 0 || this.targetProgress >= 1 || Math.abs(this._touchCoastVel) < 0.0015) {
-          this._touchCoastVel = 0;
-        }
-      }
-      const dampRate = this._isTouching ? 10.5 : (Math.abs(this._touchCoastVel) > 0 ? 7.4 : 6.2);
+      // Soft, creamy GSAP-grade chapter damping: responsive under finger, velvety settle on release
+      const dampRate = this._isTouching ? 8.5 : 5.4;
       const damping = this.prefersReducedMotion ? 1.0 : 1 - Math.exp(-dampRate * dt);
-      this.smoothProgress += (this.targetProgress - this.smoothProgress) * damping;
-      if (Math.abs(this.targetProgress - this.smoothProgress) < 0.00015) {
-        this.smoothProgress = this.targetProgress;
+      this.smoothU += (this.targetU - this.smoothU) * damping;
+      if (Math.abs(this.targetU - this.smoothU) < 0.0005) {
+        this.smoothU = this.targetU;
       }
+      this.smoothProgress = chapterUToRailT(this.smoothU);
+      this.targetProgress = chapterUToRailT(this.targetU);
 
       // Locate surrounding cinema stops and interpolate smoothly with quintic smootherstep
       let iA = 0;
@@ -710,6 +822,7 @@ export class CameraController {
   }
 
   dispose() {
+    this._cancelScrollSettle?.();
     window.removeEventListener('pointermove', this.onPointerMove);
     window.removeEventListener('wheel', this.onWheel);
     window.removeEventListener('keydown', this.onKeyDown);
