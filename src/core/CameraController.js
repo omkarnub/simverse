@@ -344,6 +344,10 @@ export class CameraController {
     this.isViewingNoticeBoard = false;
     this.controls.enabled = false;
 
+    this._preDivePos = this.camera.position.clone();
+    this._preDiveTarget = this.currentTarget.clone();
+    this._preDiveFov = this.camera.fov;
+
     this.startPos.copy(this.camera.position);
     this.startTarget.copy(this.currentTarget);
     this.startFov = this.camera.fov;
@@ -356,6 +360,54 @@ export class CameraController {
     this.endPos.copy(this.camera.position).addScaledVector(dir, moveDist);
     this.endTarget.set(tx, ty, tz);
     this.endFov = Math.max(30, this.camera.fov - 8);
+    this._divePos = this.endPos.clone();
+    this._diveTarget = this.endTarget.clone();
+    this._diveFov = this.endFov;
+    this.syncRailDuringAnim = false;
+
+    this.animMode = 'smoother';
+    this.animElapsed = 0;
+    this.animDuration = this.prefersReducedMotion ? 0.01 : duration;
+    this.isAnimating = true;
+    this._onAnimComplete = () => {
+      // Pin camera exactly at dive close-up while the simulation overlay is open
+      this.camera.position.copy(this._divePos);
+      this.currentTarget.copy(this._diveTarget);
+      this.camera.fov = this._diveFov;
+      this.camera.updateProjectionMatrix();
+      this.camera.lookAt(this.currentTarget);
+      onComplete?.();
+    };
+  }
+
+  /**
+   * Exact reverse dolly zoom-out from the zoomed-in apparatus position back to the normal table view.
+   */
+  returnFromDive(duration = 0.72, onComplete = null) {
+    if (!this._divePos || !this._preDivePos) {
+      const stopIdx = THREE.MathUtils.clamp(this.currentStopIndex, 0, CINEMA_STOPS.length - 1);
+      this.goToStopIndex(stopIdx, this.prefersReducedMotion ? 0.01 : duration, onComplete);
+      return;
+    }
+
+    this.isIntroHold = false;
+    this.isPausedMidway = false;
+    this.isViewingNoticeBoard = false;
+    this.controls.enabled = false;
+
+    // Guarantee frame 0 starts at the exact zoomed-in dive position
+    this.startPos.copy(this._divePos);
+    this.startTarget.copy(this._diveTarget);
+    this.startFov = this._diveFov;
+    this.camera.position.copy(this._divePos);
+    this.currentTarget.copy(this._diveTarget);
+    this.camera.fov = this._diveFov;
+    this.camera.updateProjectionMatrix();
+    this.camera.lookAt(this.currentTarget);
+
+    this.endPos.copy(this._preDivePos);
+    this.endTarget.copy(this._preDiveTarget);
+    this.endFov = this._preDiveFov;
     this.syncRailDuringAnim = false;
 
     this.animMode = 'smoother';
@@ -365,14 +417,6 @@ export class CameraController {
     this._onAnimComplete = () => {
       onComplete?.();
     };
-  }
-
-  /**
-   * Reverse dolly pull-out back to the exact active table stop when closing an embedded lab.
-   */
-  returnFromDive(duration = 0.58, onComplete = null) {
-    const stopIdx = THREE.MathUtils.clamp(this.currentStopIndex, 0, CINEMA_STOPS.length - 1);
-    this.goToStopIndex(stopIdx, this.prefersReducedMotion ? 0.01 : duration, onComplete);
   }
 
   flyToRailStop(targetT, duration = 1.50, onComplete = null) {

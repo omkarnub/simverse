@@ -1263,12 +1263,11 @@ body.is-locked {
 
 .sim-embed-overlay.is-closing {
   opacity: 0;
-  transform: scale(0.92);
+  transform: scale(1);
   pointer-events: none;
   transition:
-    opacity 0.28s cubic-bezier(0.4, 0, 0.2, 1),
-    transform 0.36s cubic-bezier(0.4, 0, 0.2, 1),
-    visibility 0.36s;
+    opacity 0.24s ease-out,
+    visibility 0.24s;
 }
 
 .sim-embed-bar {
