@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { ROOM, DESK_COLS, DESK_ROWS, getDeskPosition } from '../config/room.js';
+import { SIMS } from '../config/sims.js';
 
 function mulberry32(seed) {
   let a = seed >>> 0;
