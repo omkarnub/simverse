@@ -159,6 +159,7 @@ export class CameraController {
     this.currentStopIndex = 0;
     this.isPausedMidway = false;
     this.isViewingNoticeBoard = false;
+    this._preBoardStopIndex = null;
     this.pausedPos = new THREE.Vector3();
     this.pausedTarget = new THREE.Vector3();
     this.pausedFov = 45;
@@ -261,6 +262,7 @@ export class CameraController {
     this.isIntroHold = false;
     this.isPausedMidway = false;
     this.isViewingNoticeBoard = false;
+    this._preBoardStopIndex = null;
     this.controls.enabled = false;
 
     this.startPos.copy(this.camera.position);
@@ -342,6 +344,7 @@ export class CameraController {
     this.isIntroHold = false;
     this.isPausedMidway = false;
     this.isViewingNoticeBoard = false;
+    this._preBoardStopIndex = null;
     this.controls.enabled = false;
 
     this._preDivePos = this.camera.position.clone();
@@ -454,6 +457,9 @@ export class CameraController {
 
     this.isIntroHold = false;
     this.isPausedMidway = false;
+    if (!this.isViewingNoticeBoard && this._preBoardStopIndex === null) {
+      this._preBoardStopIndex = THREE.MathUtils.clamp(Math.round(this.smoothU), 0, MAX_STOP_U);
+    }
     this.isViewingNoticeBoard = true;
     this.controls.enabled = false;
 
@@ -533,7 +539,25 @@ export class CameraController {
       e.preventDefault();
       if (e.deltaY === 0) return;
 
-      // Interrupt any programmatic flight or GSAP settle cleanly
+      const now = performance.now();
+
+      // Leaving an off-rail pose (Contributors notice board, paused midway, or dive flight):
+      // smoothly fly from the exact live camera pose back to the rail instead of snapping!
+      if (this.isViewingNoticeBoard || this.isPausedMidway || (this.isAnimating && !this.syncRailDuringAnim)) {
+        if (now < this.cooldownUntil) return;
+        this._cancelScrollSettle();
+        const dir = Math.sign(e.deltaY);
+        const anchor = this._preBoardStopIndex !== null ? this._preBoardStopIndex : this.currentStopIndex;
+        const destStop = THREE.MathUtils.clamp(anchor + dir, 0, MAX_STOP_U);
+        this._preBoardStopIndex = null;
+        this.isViewingNoticeBoard = false;
+        this.isPausedMidway = false;
+        this.cooldownUntil = now + 420;
+        this.goToStopIndex(destStop, 0.96);
+        return;
+      }
+
+      // Interrupt any on-rail programmatic flight cleanly without snapping
       if (this.isAnimating) {
         this.isAnimating = false;
         this.syncRailDuringAnim = false;
@@ -549,7 +573,6 @@ export class CameraController {
       if (e.deltaMode === 1) deltaY *= 32;
       else if (e.deltaMode === 2) deltaY *= 400;
 
-      const now = performance.now();
       const dir = Math.sign(deltaY);
       // Start a fresh 1-section gesture window after 240ms idle or direction change
       if (now - this._lastWheelTs > 240 || (this._wheelDir !== 0 && dir !== this._wheelDir)) {
@@ -643,6 +666,23 @@ export class CameraController {
       const dy = this._lastTouchY - currY;
       this._lastTouchY = currY;
       if (Math.abs(dy) < 0.35) return;
+
+      // Smoothly return from off-rail pose (Contributors notice board / dive / paused) on swipe
+      if (this.isViewingNoticeBoard || this.isPausedMidway || (this.isAnimating && !this.syncRailDuringAnim)) {
+        if (Math.abs(dy) < 4) return;
+        this._isTouching = false;
+        this._lastTouchY = null;
+        this._cancelScrollSettle();
+        const dir = Math.sign(dy);
+        const anchor = this._preBoardStopIndex !== null ? this._preBoardStopIndex : this.currentStopIndex;
+        const destStop = THREE.MathUtils.clamp(anchor + dir, 0, MAX_STOP_U);
+        this._preBoardStopIndex = null;
+        this.isViewingNoticeBoard = false;
+        this.isPausedMidway = false;
+        this.cooldownUntil = performance.now() + 420;
+        this.goToStopIndex(destStop, 0.92);
+        return;
+      }
 
       this.isPausedMidway = false;
       this.isViewingNoticeBoard = false;
@@ -804,6 +844,8 @@ export class CameraController {
 
       if (this.syncRailDuringAnim) {
         this.smoothProgress = THREE.MathUtils.lerp(this.startRailT, this.endRailT, ease);
+        this.smoothU = railTToChapterU(this.smoothProgress);
+        this.targetU = this.smoothU;
       }
 
       if (t >= 1) {
