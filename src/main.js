@@ -788,6 +788,7 @@ async function bootstrap() {
     const stop = TABLE_TOUR_STOPS.find((s) => s.sim.id === sim.id);
 
     const revealOverlay = () => {
+      simEmbedOverlay.classList.remove('is-closing');
       void simEmbedOverlay.offsetWidth;
       simEmbedOverlay.classList.add('is-open');
       simEmbedOverlay.setAttribute('aria-hidden', 'false');
@@ -816,25 +817,31 @@ async function bootstrap() {
     window.clearTimeout(embedRevealTimer);
     window.clearTimeout(embedCloseTimer);
 
-    // Immediately resume classroom WebGL render loop & pull camera smoothly back out
+    // Immediately resume classroom WebGL render loop so the full 3D zoom-out is visible
     isSimEmbedOpen = false;
-    isSimTransitioning = false;
+    isSimTransitioning = true;
+
+    // Fast shrink-out overlay dissolve so the user sees the 3D camera pulling smoothly back out!
     simEmbedOverlay?.classList.remove('is-open');
+    simEmbedOverlay?.classList.add('is-closing');
     simEmbedOverlay?.setAttribute('aria-hidden', 'true');
-    cameraController.returnFromDive(0.58, () => {
+
+    cameraController.returnFromDive(0.88, () => {
+      isSimTransitioning = false;
       cameraController.setRailLocked(false);
     });
 
-    // Destroy iframe after close dissolve finishes so 100% of WebGL memory is freed smoothly
+    // Destroy iframe after fast exit dissolve completes so 100% of WebGL memory is freed cleanly
     const closingFrame = activeEmbedIframe;
     activeEmbedIframe = null;
     embedCloseTimer = window.setTimeout(() => {
+      simEmbedOverlay?.classList.remove('is-closing');
       if (closingFrame) {
         closingFrame.src = 'about:blank';
         closingFrame.remove();
       }
       if (!isSimEmbedOpen && simEmbedHost) simEmbedHost.innerHTML = '';
-    }, 430);
+    }, 380);
   };
 
   simEmbedClose?.addEventListener('click', closeSimEmbed);

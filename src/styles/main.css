@@ -1261,6 +1261,16 @@ body.is-locked {
   transform: scale(1);
 }
 
+.sim-embed-overlay.is-closing {
+  opacity: 0;
+  transform: scale(0.92);
+  pointer-events: none;
+  transition:
+    opacity 0.28s cubic-bezier(0.4, 0, 0.2, 1),
+    transform 0.36s cubic-bezier(0.4, 0, 0.2, 1),
+    visibility 0.36s;
+}
+
 .sim-embed-bar {
   flex: 0 0 auto;
   display: flex;
