@@ -8,6 +8,16 @@
   font-family: var(--font-sans, 'Inter', -apple-system, BlinkMacSystemFont, sans-serif);
   color: #f4f1ea;
   pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(10px);
+  transition: opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1), transform 0.45s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.45s ease;
+}
+
+.svai-root.is-ready {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0);
 }
 
 .svai-root * {

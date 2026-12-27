@@ -78,18 +78,22 @@ The 9 Engineering Mechanics Tables:
 
 NAVIGATION & APP CONTROL ACTIONS:
 When the user asks you to move, open, close, or switch lighting in SimVerse, include ONE action tag at the very end of your reply (never mention the tag itself in prose):
-- Go to a stop: [[ACTION:navigate:<id>]] where <id> is one of: hero, aisle, board, register, contributors, lami-theorem, polygon-forces, bell-crank-lever, simply-supported-beam, friction, projectile-motion, restitution, truss-reactions, icr-slider-crank, finale
-- Open a live simulator: [[ACTION:launch:<simId>]] (for any live sim id above; never launch projectile-motion since it is upcoming — navigate to it instead)
+- Go to a classroom spot (without opening a sim): [[ACTION:navigate:<id>]] where <id> is one of: hero, aisle, board, register, contributors, projectile-motion, finale (or a table id if user explicitly says "just look at the table")
+- Go to AND open a live experiment/lab ("take me to friction lab", "open beam", "go to truss experiment"): [[ACTION:launch:<simId>]] (smoothly flies the camera to the table and opens the simulator; never launch projectile-motion since it is upcoming — use navigate instead)
 - Close the open simulator: [[ACTION:close_sim]]
 - Switch lighting: [[ACTION:lighting:morning]] or [[ACTION:lighting:golden]]
 
 Only emit an [[ACTION:...]] tag when the user clearly asks to go somewhere, open/close a lab, or change lighting.`;
 
 const DEFAULT_FALLBACK_MODELS = [
-  'gemini-3.8-flash',
-  'gemini-3.5-flash-lite',
+  'gemini-2.5-flash-lite',
   'gemini-2.5-flash',
+  'gemini-3.5-flash-lite',
+  'gemini-3.8-flash',
 ];
+
+// Remember the fastest working model in this isolate so subsequent requests have zero fallback delay
+let cachedWorkingModel = null;
 
 // Lightweight per-isolate sliding-window rate limiter (zero KV/billing overhead)
 const RATE_LIMIT_MIN = 10;   // max 10 requests per minute per IP
@@ -282,18 +286,12 @@ export default {
       ? `${SIMVERSE_SYSTEM_PROMPT}\n\n${contextBanner}`
       : SIMVERSE_SYSTEM_PROMPT;
 
-    const payload = {
-      systemInstruction: { parts: [{ text: systemText }] },
-      contents: trimmed,
-      generationConfig: {
-        temperature: 0.55,
-        maxOutputTokens: 750,
-      },
-    };
-
-    const models = env.GEMINI_MODEL
+    const baseModels = env.GEMINI_MODEL
       ? [env.GEMINI_MODEL, ...DEFAULT_FALLBACK_MODELS.filter((m) => m !== env.GEMINI_MODEL)]
       : DEFAULT_FALLBACK_MODELS;
+    const models = cachedWorkingModel && baseModels.includes(cachedWorkingModel)
+      ? [cachedWorkingModel, ...baseModels.filter((m) => m !== cachedWorkingModel)]
+      : baseModels;
 
     let upstream = null;
     let lastStatus = 502;
@@ -301,8 +299,25 @@ export default {
 
     for (const model of models) {
       const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse`;
+      // Disable hidden thinking tokens so Time-To-First-Token drops from ~4s to ~0.4s
+      const genConfig = {
+        temperature: 0.55,
+        maxOutputTokens: 650,
+      };
+      if (model.startsWith('gemini-2.5')) {
+        genConfig.thinkingConfig = { thinkingBudget: 0 };
+      } else if (model.startsWith('gemini-3')) {
+        genConfig.thinkingConfig = { thinkingLevel: 'low' };
+      }
+
+      const payload = {
+        systemInstruction: { parts: [{ text: systemText }] },
+        contents: trimmed,
+        generationConfig: genConfig,
+      };
+
       try {
-        const res = await fetchWithTimeout(
+        let res = await fetchWithTimeout(
           endpoint,
           {
             method: 'POST',
@@ -315,20 +330,39 @@ export default {
           UPSTREAM_TIMEOUT_MS
         );
 
+        // If a specific model version rejects thinkingConfig with 400, retry cleanly without it
+        if (res.status === 400 && genConfig.thinkingConfig) {
+          delete payload.generationConfig.thinkingConfig;
+          res = await fetchWithTimeout(
+            endpoint,
+            {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'x-goog-api-key': env.GEMINI_API_KEY,
+              },
+              body: JSON.stringify(payload),
+            },
+            UPSTREAM_TIMEOUT_MS
+          );
+        }
+
         if (res.ok && res.body) {
+          cachedWorkingModel = model;
           upstream = res;
           break;
         }
 
         lastStatus = res.status;
         lastErr = await res.text().catch(() => `HTTP ${res.status}`);
-        // Fall back to next model on transient / quota / missing-model statuses
+        if (cachedWorkingModel === model) cachedWorkingModel = null;
         if (![404, 429, 500, 502, 503, 504].includes(res.status)) {
           break;
         }
       } catch (err) {
         lastStatus = 504;
         lastErr = String(err?.message || 'Upstream timeout');
+        if (cachedWorkingModel === model) cachedWorkingModel = null;
       }
     }
 

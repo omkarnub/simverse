@@ -82,13 +82,15 @@ function matchLocalNavIntent(text) {
     ['icr-slider-crank', /\bicr|slider|table\s*0?9\b/],
   ];
 
-  const wantsLaunch = /\b(open|launch|start|run)\b/.test(q);
+  // Pure "just look at the desk" stays on desk; otherwise "take me to / go to / open X lab" flies smoothly AND opens it!
+  const deskOnly = /\b(just look|only look|desk only|don't open|do not open)\b/.test(q);
   for (const [id, re] of simAliases) {
     if (re.test(q)) {
-      if (wantsLaunch && id !== 'projectile-motion') {
-        return { action: 'launch', arg: id, reply: `Opening ${id.replace(/-/g, ' ')} for you.` };
+      const pretty = id.replace(/-/g, ' ');
+      if (!deskOnly && id !== 'projectile-motion') {
+        return { action: 'launch', arg: id, reply: `Taking you over to ${pretty} and opening the experiment.` };
       }
-      return { action: 'navigate', arg: id, reply: `Flying over to ${id.replace(/-/g, ' ')}.` };
+      return { action: 'navigate', arg: id, reply: `Flying over to ${pretty}.` };
     }
   }
   return null;
@@ -355,7 +357,11 @@ export function initSimVerseAI({
       const cmd = (match[1] || '').toLowerCase();
       const arg = (match[2] || '').toLowerCase();
       if (cmd === 'navigate' && arg) onNavigate?.(arg);
-      else if (cmd === 'launch' && arg) onLaunchSim?.(arg);
+      else if (cmd === 'launch' && arg) {
+        onLaunchSim?.(arg);
+        // Fold open chat drawer back to the persistent corner pill so the simulator opens unobstructed
+        window.setTimeout(() => setOpen(false), 650);
+      }
       else if (cmd === 'close_sim') onCloseSim?.();
       else if (cmd === 'lighting' && arg) onSetLighting?.(arg);
     }
@@ -389,6 +395,19 @@ export function initSimVerseAI({
     appendMessage('user', text);
     history.push({ role: 'user', text });
     saveHistory(history);
+
+    // 0ms instant fast-path for direct navigation / open-lab / lighting commands (no network wait!)
+    const isShortDirectCmd = text.length <= 72 && !/[?]|\b(explain|why|how|what|formula|viva|check|reading|calculate|help)\b/i.test(text);
+    const instantNav = isShortDirectCmd ? matchLocalNavIntent(text) : null;
+    if (instantNav) {
+      appendMessage('ai', instantNav.reply);
+      history.push({ role: 'model', text: instantNav.reply });
+      saveHistory(history);
+      speakChunk(instantNav.reply);
+      executeActions(`[[ACTION:${instantNav.action}${instantNav.arg ? ':' + instantNav.arg : ''}]]`);
+      window.setTimeout(updateContextUI, 350);
+      return;
+    }
 
     const endpoint = String(workerUrl || DEFAULT_WORKER_URL).trim();
 
@@ -532,6 +551,11 @@ export function initSimVerseAI({
   }, true);
 
   return {
+    show: () => root.classList.add('is-ready'),
+    hide: () => {
+      setOpen(false);
+      root.classList.remove('is-ready');
+    },
     open: () => setOpen(true),
     close: () => setOpen(false),
     refreshContext: updateContextUI,

@@ -1295,8 +1295,8 @@ async function bootstrap() {
     preloader.playHeroCaptionReveal(caption1);
   };
 
-  // Mount voice-enabled SimVerse AI assistant (floating popup + 3D navigation + live context)
-  initSimVerseAI({
+  // Mount voice-enabled SimVerse AI assistant (hidden during preloader, revealed once classroom opens)
+  const simverseAI = initSimVerseAI({
     getContext: () => {
       const stop = cameraController.getCurrentStop?.();
       const sim =
@@ -1359,11 +1359,21 @@ async function bootstrap() {
     onLaunchSim: (simId) => {
       const sim = SIMS.find((s) => s.id === simId);
       if (!sim || !sim.url) return;
-      const stopIdx = CINEMA_STOPS.findIndex((s) => s.id === simId);
-      if (stopIdx >= 0 && cameraController.getCurrentStop?.()?.id !== simId) {
-        cameraController.goToStopIndex?.(stopIdx, 0.95, () => openSimEmbed(sim));
+      const flyAndOpen = () => {
+        const stopIdx = CINEMA_STOPS.findIndex((s) => s.id === simId);
+        if (stopIdx >= 0 && cameraController.getCurrentStop?.()?.id !== simId) {
+          cameraController.goToStopIndex?.(stopIdx, 1.25, () => {
+            window.setTimeout(() => openSimEmbed(sim), 240);
+          });
+        } else {
+          openSimEmbed(sim);
+        }
+      };
+      if (isSimEmbedOpen) {
+        closeSimEmbed();
+        window.setTimeout(flyAndOpen, 520);
       } else {
-        openSimEmbed(sim);
+        flyAndOpen();
       }
     },
     onCloseSim: () => {
@@ -1379,7 +1389,10 @@ async function bootstrap() {
   await preloader.finishAndReveal({
     onExpandAlmostDone: () => {
       cameraController.playIntroDescent(2.65, revealOpeningCaption);
-      window.setTimeout(revealOpeningCaption, 1080);
+      window.setTimeout(() => {
+        revealOpeningCaption();
+        simverseAI.show();
+      }, 1080);
     },
   });
 }
