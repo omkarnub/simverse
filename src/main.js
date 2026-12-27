@@ -23,6 +23,22 @@ import { buildClassroomFurniture } from './room/ClassroomFurniture.js';
 import { buildLabStations } from './labs/LabStations.js';
 import { Preloader } from './ui/Preloader.js';
 
+// Capture PWA install prompt early (before async 3D asset loading finishes)
+let deferredInstallPrompt = null;
+let pwaInstallReadyCb = null;
+if (typeof window !== 'undefined') {
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    pwaInstallReadyCb?.();
+  });
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('/sw.js').catch(() => {});
+    });
+  }
+}
+
 async function bootstrap() {
   const canvas = document.getElementById('classroom-canvas');
   if (!canvas) return;
@@ -221,7 +237,80 @@ async function bootstrap() {
   const rateStars = Array.from(document.querySelectorAll('.rate-star[data-star]'));
   const rateStatus = document.getElementById('rate-status');
   const menuContributorsLink = document.getElementById('menu-contributors-link');
+  const menuInstallLink = document.getElementById('menu-install-link');
+  const menuInstallHint = document.getElementById('menu-install-hint');
   const creditsOverlay = document.getElementById('credits-overlay');
+
+  // Wire PWA "Install app" option inside frosted glass menu (Android/Chrome/Edge + iOS Safari)
+  const isStandaloneApp = () =>
+    window.matchMedia?.('(display-mode: standalone)').matches ||
+    window.navigator.standalone === true;
+
+  const isIosSafari = () =>
+    /iPad|iPhone|iPod/.test(window.navigator.userAgent) && !window.MSStream;
+
+  const setInstallHint = (msg) => {
+    if (!menuInstallHint) return;
+    menuInstallHint.textContent = msg;
+    const show = Boolean(msg);
+    menuInstallHint.classList.toggle('is-visible', show);
+    menuInstallHint.setAttribute('aria-hidden', String(!show));
+  };
+
+  const syncInstallUI = () => {
+    if (!menuInstallLink) return;
+    if (isStandaloneApp()) {
+      menuInstallLink.textContent = 'App installed ✓';
+      menuInstallLink.classList.add('is-installed');
+      menuInstallLink.setAttribute('aria-disabled', 'true');
+      setInstallHint('');
+    } else {
+      menuInstallLink.textContent = 'Install app';
+      menuInstallLink.classList.remove('is-installed');
+      menuInstallLink.removeAttribute('aria-disabled');
+    }
+  };
+
+  pwaInstallReadyCb = () => {
+    setInstallHint('');
+    syncInstallUI();
+  };
+  syncInstallUI();
+
+  window.addEventListener('appinstalled', () => {
+    deferredInstallPrompt = null;
+    if (menuInstallLink) {
+      menuInstallLink.textContent = 'App installed ✓';
+      menuInstallLink.classList.add('is-installed');
+      menuInstallLink.setAttribute('aria-disabled', 'true');
+    }
+    setInstallHint('');
+  });
+
+  menuInstallLink?.addEventListener('click', async (e) => {
+    e.preventDefault();
+    if (isStandaloneApp() || menuInstallLink.classList.contains('is-installed')) return;
+
+    if (deferredInstallPrompt) {
+      try {
+        deferredInstallPrompt.prompt();
+        const choice = await deferredInstallPrompt.userChoice;
+        if (choice?.outcome === 'accepted') {
+          deferredInstallPrompt = null;
+          setMenuOpen(false);
+        }
+      } catch {
+        setInstallHint('Use browser menu → Install app');
+      }
+      return;
+    }
+
+    if (isIosSafari()) {
+      setInstallHint('Tap Share (↑) → Add to Home Screen');
+    } else {
+      setInstallHint('Open browser menu (⋮) → Install app');
+    }
+  });
   const creditsCloseLink = document.getElementById('credits-close-link');
 
   let menuOpen = false;

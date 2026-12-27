@@ -1275,3 +1275,23 @@ body.is-locked {
     filter: none;
   }
 }
+
+/* PWA Install App row inside frosted glass menu */
+.top-menu-link.is-installed {
+  opacity: 0.62;
+  cursor: default;
+}
+
+.install-hint {
+  display: none;
+  margin-top: 4px;
+  font-family: var(--font-sans, 'Inter', sans-serif);
+  font-size: 0.72rem;
+  line-height: 1.4;
+  color: rgba(255, 252, 246, 0.76);
+  max-width: 22ch;
+}
+
+.install-hint.is-visible {
+  display: block;
+}

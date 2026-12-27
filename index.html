@@ -3,10 +3,16 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#ffffff" />
+  <meta name="theme-color" content="#14110e" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="SimVerse" />
   <title>SimVerse — Virtual Engineering Mechanics Classroom</title>
   <meta name="description" content="An interactive 3D Engineering Mechanics classroom housing virtual physics simulations." />
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="apple-touch-icon" href="/icons/icon-192.png" />
+  <link rel="manifest" href="/manifest.webmanifest" />
   <meta property="og:title" content="SimVerse — Virtual Engineering Mechanics Classroom" />
   <meta property="og:description" content="Walk into an interactive 3D Engineering Mechanics classroom with 9 virtual lab stations." />
   <meta property="og:type" content="website" />
@@ -104,6 +110,11 @@
 
         <div class="top-menu-row">
           <a href="#" class="top-menu-link" id="menu-contributors-link">Contributors</a>
+        </div>
+
+        <div class="top-menu-row top-menu-row--col" id="menu-install-row">
+          <a href="#" class="top-menu-link" id="menu-install-link">Install app</a>
+          <span class="install-hint" id="menu-install-hint" aria-live="polite" aria-hidden="true"></span>
         </div>
       </nav>
     </header>

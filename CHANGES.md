@@ -1,10 +1,14 @@
-# SimVerse Mobile 60fps + GSAP Soft-Smooth Scroll Pack (v3)
+# SimVerse Mobile 60fps + GSAP Scroll + PWA Install App Pack (v4)
 
 Extract directly into your `simverse` repo root (overwrite existing files) and run `npm run build`.
-Includes all v1 + v2 60fps performance fixes PLUS the v3 GSAP normalized chapter-scroll upgrade.
+Includes all v1–v3 mobile 60fps & GSAP soft-smooth scroll fixes PLUS full PWA "Install app" support.
 
-## What v3 Fixes in `src/core/CameraController.js`
-- **Why it previously felt either too heavy (10 swipes) OR too sensitive (skipping 1-2 sections)**: `CINEMA_STOPS` has uneven rail `t` gaps — `board -> register` is `0.17` while `table 01 -> table 02` is only `0.05` (3.4x smaller). Fixed-`t` scrolling always under-scrolled wide sections and over-scrolled table sections.
-- **Normalized Chapter-Space Scroll (`u` in `0..13`)**: Every single section transition (`hero -> aisle -> board -> register -> tables 01..09 -> finale`) now takes the exact same comfortable gesture effort (~40% screen swipe on mobile, ~1 normal scroll gesture on desktop).
-- **Hard +/-1 Section Cap Per Gesture**: Even a fast flick or hard trackpad scroll can NEVER skip 2 sections at once.
-- **GSAP `power3.out` Velvet Settle + Soft Damping**: Releasing a gentle swipe (`>= 16%` drag or light flick) or pausing the wheel smoothly GSAP-glides into the exact next/previous section with soft exponential damping (`5.4`), and is 100% interruptible the instant you touch or scroll again.
+## What v4 Adds
+- **Frosted Glass Menu ("Install app")** (`index.html`, `src/main.js`, `src/styles/main.css`):
+  - Adds an **Install app** option directly inside the frosted glass `.top-menu` below Contributors.
+  - **Android / Chrome / Edge / Desktop Chrome**: Triggers the native OS install dialog (`beforeinstallprompt.prompt()`).
+  - **iOS Safari**: Displays a clean inline hint (`Tap Share (↑) → Add to Home Screen`).
+  - **Already installed / Standalone mode**: Automatically displays `App installed ✓`.
+- **Full PWA Assets** (`public/manifest.webmanifest`, `public/sw.js`, `public/icons/`):
+  - Valid Web App Manifest (`standalone`, theme `#14110e`, 192px, 512px, and 512px maskable icons matching your `SV` monogram).
+  - Lightweight network-first Service Worker (`sw.js`) so Chrome/Android immediately enables native app install while always serving fresh deployments.
