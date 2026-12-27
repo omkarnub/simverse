@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { ROOM, DESK_COLS, DESK_ROWS, getDeskPosition } from '../config/room.js';
-import { SIMS } from '../config/sims.js';
 
 function mulberry32(seed) {
   let a = seed >>> 0;
@@ -308,6 +307,14 @@ export class HighMaterialsAndDecals {
     ctx.fillStyle = wear;
     ctx.fillRect(0, 0, 256, 256);
 
+    // Front-edge chamfer hand-polished satin band (lower roughness along worn desk lip)
+    const edgeWear = ctx.createLinearGradient(0, 218, 0, 256);
+    edgeWear.addColorStop(0, 'rgba(144, 144, 144, 0)');
+    edgeWear.addColorStop(0.65, 'rgba(84, 84, 84, 0.52)');
+    edgeWear.addColorStop(1, 'rgba(72, 72, 72, 0.65)');
+    ctx.fillStyle = edgeWear;
+    ctx.fillRect(0, 218, 256, 38);
+
     // Fine wood-grain / micro-scratch roughness variation
     for (let i = 0; i < 90; i++) {
       const y = rand() * 256;
@@ -551,6 +558,7 @@ export class HighMaterialsAndDecals {
     deskInst.instanceMatrix.needsUpdate = true;
     this.group.add(chairInst);
     this.group.add(deskInst);
+
 
 
     // 5. GPU-instanced grounded Contact AO shadows under all 16 student desks + teacher podium

@@ -142,14 +142,17 @@ export class HighModeShell {
         let mat;
 
         if (name.includes('floor') || name.includes('stage')) {
-          mat = new THREE.MeshStandardMaterial({
+          mat = new THREE.MeshPhysicalMaterial({
             name: m.name,
             map: floorTex.map,
+            roughnessMap: floorTex.roughnessMap,
             bumpMap: floorTex.bumpMap,
-            bumpScale: 0.012,
-            roughness: 0.90, // Locked matte wood floor (zero plastic reflection per F2)
+            bumpScale: 0.015,
+            roughness: 0.68, // Plank-varied satin lacquer (~0.42-0.68) for realistic grazing window sheen
             metalness: 0.0,
-            envMapIntensity: 0.14,
+            clearcoat: 0.18,
+            clearcoatRoughness: 0.48,
+            envMapIntensity: 0.32,
           });
         } else if (name.includes('ceiling') && !name.includes('beam')) {
           mat = new THREE.MeshStandardMaterial({
@@ -170,12 +173,14 @@ export class HighModeShell {
             envMapIntensity: 0.22,
           });
         } else if (name.includes('trim')) {
-          mat = new THREE.MeshStandardMaterial({
+          mat = new THREE.MeshPhysicalMaterial({
             name: m.name,
             color: 0x6b472b,
-            roughness: 0.72,
+            roughness: 0.62,
             metalness: 0.02,
-            envMapIntensity: 0.22,
+            clearcoat: 0.1,
+            clearcoatRoughness: 0.52,
+            envMapIntensity: 0.28,
           });
         } else {
           // Plaster walls & beams
