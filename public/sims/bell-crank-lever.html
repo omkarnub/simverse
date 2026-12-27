@@ -1582,6 +1582,7 @@ select {
 
 /* ---------- Experiment Progress & Section Stepper Strip ---------- */
 .bcl-progress-strip {
+  display: none;
   background-color: var(--bg);
   border-bottom: 1px solid var(--border);
   padding: var(--space-2) var(--space-5);
@@ -2879,8 +2880,8 @@ select {
 
 @media (min-width: 960px) {
   .bcl-sim-view {
-    height: calc(100vh - var(--topbar-h) - 52px);
-    height: calc(100dvh - var(--topbar-h) - 52px);
+    height: calc(100vh - var(--topbar-h));
+    height: calc(100dvh - var(--topbar-h));
     overflow: hidden;
   }
 
