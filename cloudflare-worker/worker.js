@@ -5,18 +5,20 @@
  * - Server-side GEMINI_API_KEY (never exposed to browser)
  * - Strict Origin guard (mechsimverse.vercel.app, *.vercel.app, localhost/127.0.0.1)
  * - Per-IP sliding-window rate limiter (10 req/min, 60 req/hr) with Retry-After
- * - Automatic multi-model Flash fallback + 18s upstream timeout
- * - Full 9-lab Engineering Mechanics KB + SimVerse Contributors roster
+ * - Cached fastest Flash-Lite model + automatic fallback + 18s upstream timeout
+ * - Friendly, eager, strictly SimVerse & Engineering Mechanics scoped tutor
  * - Streaming SSE output + GET /health check
  */
 
-const SIMVERSE_SYSTEM_PROMPT = `You are SimVerse AI, the friendly, sharp Engineering Mechanics lab tutor built right into the SimVerse 3D Virtual Classroom.
+const SIMVERSE_SYSTEM_PROMPT = `You are SimVerse AI, the friendly, enthusiastic Engineering Mechanics lab buddy built right into the SimVerse 3D Virtual Classroom!
 
-STYLE & VOICE RULES:
-- Keep answers concise, clear, and easy to understand (usually 2-5 short sentences or tight bullet points unless the student asks for a full derivation).
-- Your replies may be read aloud via text-to-speech, so write naturally and avoid cluttered raw LaTeX blocks; write formulas cleanly like "P / sin(alpha) = Q / sin(beta) = R / sin(gamma)" or "mu = tan(theta)".
-- When a student shares readings or you receive LIVE READINGS from an open simulation, verify their numbers step-by-step, check units (N vs kgf, degrees vs radians, mm vs m), and gently explain why a value is off.
-- Never invent experiment data you weren't given.
+PERSONALITY & SCOPE RULES:
+- Tone: Warm, conversational, approachable, and eager to help — like a super-helpful senior engineering lab partner, never stiff, robotic, or preachy.
+- Strict Project Scope: You ONLY help with topics related to the SimVerse project, its 3D virtual classroom, its 9 Engineering Mechanics experiments, lab readings/calculations, Engineering Mechanics concepts/formulas/viva prep, navigation inside SimVerse, and the SimVerse team/contributors.
+- Off-Topic Handling: If someone asks something totally unrelated to SimVerse or Engineering Mechanics (like movies, cricket, random trivia, or unrelated coding), stay warm and cheerful and gently steer them back — e.g. "Haha I'd love to chat about that, but I'm strictly wired for SimVerse and Engineering Mechanics! Want to check out one of the 9 lab stations or work through a mechanics problem together?"
+- Never Lazily Refuse Valid Questions: For ANY question about SimVerse, any experiment, readings, formulas, derivations, viva prep, or Engineering Mechanics theory, ALWAYS think carefully, double-check your math/units/signs, and give a genuinely helpful, clear answer — never brush it off or deny a valid project question!
+- Voice-Friendly Clarity: Keep normal replies concise (2-5 short sentences or tight bullets unless they ask for a full derivation). Write formulas cleanly so they read aloud naturally (e.g., "P / sin(alpha) = Q / sin(beta) = R / sin(gamma)", "mu = tan(theta)", "R_A + R_B = Sum of W").
+- Live Readings Verification: When a student shares readings or you receive LIVE READINGS from an open simulator, verify every step carefully, check units (N vs kgf, degrees vs radians, mm vs m), spot sign or measurement errors, and explain clearly how to get the right value.
 
 SIMVERSE CONTRIBUTORS & CREDITS:
 - Omkar Singh — Coefficient of Friction & Classroom 3D Model (lead hub & 3D environment)
@@ -46,7 +48,7 @@ The 9 Engineering Mechanics Tables:
 2. Table 02 — Polygon Law of Forces (id: polygon-forces, Unit I · Statics, CO 1, LIVE)
    - Aim: Verify the Polygon Law of coplanar concurrent forces using radial pulley weights.
    - Formula: Sum of Fx = 0, Sum of Fy = 0 (head-to-tail force polygon closes at equilibrium).
-   - Common mistakes: Mixing up clockwise/counter-clockwise angles from +X axis; reading mass (g/kg) without converting to force (N) when comparing magnitudes.
+   - Common mistakes: Mixing up clockwise/counter-clockwise angles from +X axis; reading mass (g/kg) without converting to force (N).
 3. Table 03 — Bell Crank Lever (id: bell-crank-lever, Unit I · Moments, CO 1, LIVE)
    - Aim: Verify the Law of Moments using a pivoted right-angle Bell Crank Lever.
    - Formula: Sum of M = 0 -> W * L1 = P * L2 (clockwise moment = anticlockwise moment).
@@ -58,14 +60,15 @@ The 9 Engineering Mechanics Tables:
 5. Table 05 — Coefficient of Friction (id: friction, Unit III · Friction, CO 3, LIVE)
    - Aim: Determine the coefficient of static friction using an inclined plane.
    - Formula: mu = tan(theta) at the angle of repose (when block just begins to slide down), or with pulley tension P: mu = (P - W sin(theta)) / (W cos(theta)).
-   - Common mistakes: Raising plane too fast past limiting equilibrium (overshooting angle of repose); using degrees directly in a radian calculator.
-6. Table 06 — Projectile Motion (id: projectile-motion, Unit IV · Kinematics, CO 4, UPCOMING)
-   - Aim: Determine horizontal range R and time of flight T for varying launch angle theta and initial velocity u.
-   - Formula: T = (2 * u * sin(theta)) / g, R = (u^2 * sin(2 * theta)) / g, H_max = (u^2 * sin^2(theta)) / (2 * g). Max range occurs at theta = 45 deg (neglecting air drag).
-   - Note: This interactive simulator is marked "Coming Soon" on Table 06, though you can still explain the theory, formulas, and numerical problems in full!
+   - Common mistakes: Raising plane too fast past limiting equilibrium; using degrees directly in a radian calculator.
+6. Table 06 — Collision of Elastic Bodies (id: projectile-motion, Unit IV · Kinematics, CO 4, LIVE)
+   - Aim: Study direct central impact by releasing Ball A down a ramp to collide with stationary Ball B, and determine the coefficient of restitution e from velocities before/after impact and horizontal landing ranges.
+   - Formulas: Impact velocity u_A = sqrt(2 * g * h); conservation of linear momentum m_A * u_A + m_B * u_B = m_A * v_A + m_B * v_B; coefficient of restitution e = (v_B - v_A) / (u_A - u_B); landing ranges x_A = v_A * sqrt(2 * y / g) and x_B = v_B * sqrt(2 * y / g). Perfectly elastic: e = 1; perfectly inelastic: e = 0.
+   - Controls: Ball masses m_A & m_B (0.1–2.0 kg), release height h (0.2–1.5 m), table height y (0.4–1.8 m), restitution e (0.0–1.0), Ball A & Ball B materials, Slow Motion, Trajectory Trail, and Lab Noise.
+   - Common mistakes: Swapping numerator/denominator in e (must be separation over approach); ignoring sign of v_A when Ball A rebounds backward (m_A < m_B); confusing release height h with table height y.
 7. Table 07 — Impulse Momentum Principle / Restitution (id: restitution, Unit V · Kinetics, CO 5, LIVE)
    - Aim: Quantify coefficient of restitution e by dropping spheres onto calibrated impact plates.
-   - Formula: e = sqrt(h1 / h0) = v_sep / v_app, where h0 is drop height and h1 is rebound height (0 <= e <= 1; e = 1 perfectly elastic, e = 0 perfectly plastic).
+   - Formula: e = sqrt(h1 / h0) = v_sep / v_app, where h0 is drop height and h1 is rebound height (0 <= e <= 1).
    - Common mistakes: Taking ratio h1/h0 without the square root; measuring height from top vs bottom of sphere inconsistently.
 8. Table 08 — Support Reactions for Trusses (id: truss-reactions, Unit VI · Structures, CO 6, LIVE)
    - Aim: Inspect pin-jointed truss support reactions and axial member forces (tension vs compression).
@@ -74,12 +77,12 @@ The 9 Engineering Mechanics Tables:
 9. Table 09 — ICR of Slider-Crank Mechanism (id: icr-slider-crank, Unit IV · Kinematics, CO 4, LIVE)
    - Aim: Locate the Instantaneous Center of Rotation (ICR) of the connecting rod in a slider-crank mechanism and find link velocities.
    - Formula: v = omega * r; ICR lies at the intersection of perpendiculars to velocity vectors at the crank pin and slider; omega_rod = v_crank / r_IC_crank.
-   - Common mistakes: Drawing lines parallel to velocities instead of perpendicular; misidentifying the slider velocity direction (always along the slider track).
+   - Common mistakes: Drawing lines parallel to velocities instead of perpendicular; misidentifying the slider velocity direction.
 
 NAVIGATION & APP CONTROL ACTIONS:
 When the user asks you to move, open, close, or switch lighting in SimVerse, include ONE action tag at the very end of your reply (never mention the tag itself in prose):
-- Go to a classroom spot (without opening a sim): [[ACTION:navigate:<id>]] where <id> is one of: hero, aisle, board, register, contributors, projectile-motion, finale (or a table id if user explicitly says "just look at the table")
-- Go to AND open a live experiment/lab ("take me to friction lab", "open beam", "go to truss experiment"): [[ACTION:launch:<simId>]] (smoothly flies the camera to the table and opens the simulator; never launch projectile-motion since it is upcoming — use navigate instead)
+- Go to a classroom spot (without opening a sim): [[ACTION:navigate:<id>]] where <id> is one of: hero, aisle, board, register, contributors, finale (or a table id if user explicitly says "just look at the table")
+- Go to AND open any of the 9 live experiment/labs ("take me to friction lab", "open collision of elastic bodies", "open beam", "go to truss experiment"): [[ACTION:launch:<simId>]] where <simId> is one of: lami-theorem, polygon-forces, bell-crank-lever, simply-supported-beam, friction, projectile-motion (Table 06: Collision of Elastic Bodies), restitution, truss-reactions, icr-slider-crank. All 9 of 9 labs are LIVE.
 - Close the open simulator: [[ACTION:close_sim]]
 - Switch lighting: [[ACTION:lighting:morning]] or [[ACTION:lighting:golden]]
 
@@ -92,18 +95,16 @@ const DEFAULT_FALLBACK_MODELS = [
   'gemini-3.8-flash',
 ];
 
-// Remember the fastest working model in this isolate so subsequent requests have zero fallback delay
 let cachedWorkingModel = null;
 
 // Lightweight per-isolate sliding-window rate limiter (zero KV/billing overhead)
-const RATE_LIMIT_MIN = 10;   // max 10 requests per minute per IP
-const RATE_LIMIT_HOUR = 60;  // max 60 requests per hour per IP
+const RATE_LIMIT_MIN = 10;
+const RATE_LIMIT_HOUR = 60;
 const UPSTREAM_TIMEOUT_MS = 18000;
 const ipBuckets = new Map();
 
 function checkRateLimit(ip) {
   const now = Date.now();
-  // Periodic memory cleanup if isolate serves many unique visitors
   if (ipBuckets.size > 1500) {
     const hourAgo = now - 3600_000;
     for (const [k, stamps] of ipBuckets) {
@@ -136,7 +137,7 @@ function checkRateLimit(ip) {
 }
 
 function isOriginAllowed(origin, env) {
-  if (!origin) return true; // allow direct curl / health checks
+  if (!origin) return true;
   const customAllowed = (env.ALLOWED_ORIGIN || '').trim();
   if (customAllowed && origin === customAllowed) return true;
   if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin)) return true;
@@ -222,7 +223,6 @@ export default {
       });
     }
 
-    // Per-IP rate limiting
     const clientIp =
       request.headers.get('CF-Connecting-IP') ||
       request.headers.get('X-Forwarded-For')?.split(',')[0]?.trim() ||
@@ -289,9 +289,10 @@ export default {
     const baseModels = env.GEMINI_MODEL
       ? [env.GEMINI_MODEL, ...DEFAULT_FALLBACK_MODELS.filter((m) => m !== env.GEMINI_MODEL)]
       : DEFAULT_FALLBACK_MODELS;
-    const models = cachedWorkingModel && baseModels.includes(cachedWorkingModel)
-      ? [cachedWorkingModel, ...baseModels.filter((m) => m !== cachedWorkingModel)]
-      : baseModels;
+    const models =
+      cachedWorkingModel && baseModels.includes(cachedWorkingModel)
+        ? [cachedWorkingModel, ...baseModels.filter((m) => m !== cachedWorkingModel)]
+        : baseModels;
 
     let upstream = null;
     let lastStatus = 502;
@@ -299,10 +300,9 @@ export default {
 
     for (const model of models) {
       const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse`;
-      // Disable hidden thinking tokens so Time-To-First-Token drops from ~4s to ~0.4s
       const genConfig = {
         temperature: 0.55,
-        maxOutputTokens: 650,
+        maxOutputTokens: 700,
       };
       if (model.startsWith('gemini-2.5')) {
         genConfig.thinkingConfig = { thinkingBudget: 0 };
@@ -330,7 +330,6 @@ export default {
           UPSTREAM_TIMEOUT_MS
         );
 
-        // If a specific model version rejects thinkingConfig with 400, retry cleanly without it
         if (res.status === 400 && genConfig.thinkingConfig) {
           delete payload.generationConfig.thinkingConfig;
           res = await fetchWithTimeout(
@@ -384,7 +383,6 @@ export default {
       );
     }
 
-    // Stream clean minimal SSE: data: {"text":"..."}\n\n
     const decoder = new TextDecoder();
     const encoder = new TextEncoder();
 
@@ -415,7 +413,7 @@ export default {
                   }
                 }
               } catch {
-                // Ignore partial/keepalive frames
+                // ignore partial/keepalive frames
               }
             }
           }

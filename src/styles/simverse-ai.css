@@ -1,17 +1,20 @@
-/* SimVerse AI — Floating Launcher & Frosted-Glass Voice Chat Popup */
+/* SimVerse AI — Pure Frosted Acrylic Glass UI, Expressive White LiveOrb,
+ * KokonutUI AITextLoading, Originkit Typewriter, GlyphMound Voice, & Bottom Gemini Aurora */
 
 .svai-root {
   position: fixed;
-  right: 20px;
-  bottom: 20px;
+  right: 22px;
+  bottom: 22px;
   z-index: 9500;
   font-family: var(--font-sans, 'Inter', -apple-system, BlinkMacSystemFont, sans-serif);
-  color: #f4f1ea;
+  color: #f8f9fb;
   pointer-events: none;
   opacity: 0;
   visibility: hidden;
-  transform: translateY(10px);
-  transition: opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1), transform 0.45s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.45s ease;
+  transform: translateY(12px);
+  transition: opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+    visibility 0.45s ease;
 }
 
 .svai-root.is-ready {
@@ -24,91 +27,235 @@
   box-sizing: border-box;
 }
 
-/* Floating Launcher Pill */
-.svai-launcher {
+/* ============================================================================
+ * 1. Expressive White LiveOrb Launcher (Tap = Chat, Hold = Hands-Free Voice)
+ * ============================================================================ */
+.svai-orb-wrap {
   pointer-events: auto;
+  position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 8px 14px 8px 12px;
+  gap: 10px;
+}
+
+.svai-orb-hint {
+  padding: 6px 12px;
   border-radius: 999px;
-  border: 1px solid rgba(255, 245, 225, 0.18);
-  background: rgba(16, 17, 21, 0.78);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  color: #f7f4ec;
-  font-size: 13px;
-  font-weight: 600;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(12, 14, 18, 0.30);
+  backdrop-filter: blur(22px) saturate(135%);
+  -webkit-backdrop-filter: blur(22px) saturate(135%);
+  color: rgba(255, 255, 255, 0.92);
+  font-size: 12px;
+  font-weight: 500;
   letter-spacing: 0.01em;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  white-space: nowrap;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  opacity: 0;
+  transform: translateX(6px);
+  pointer-events: none;
+  transition: opacity 0.22s ease, transform 0.22s ease;
+}
+
+.svai-orb-wrap:hover .svai-orb-hint,
+.svai-orb-wrap.is-holding .svai-orb-hint {
+  opacity: 1;
+  transform: translateX(0);
+}
+
+.svai-orb-btn {
+  position: relative;
+  width: 58px;
+  height: 58px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
   cursor: pointer;
-  transition: transform 0.18s ease, background 0.18s ease, border-color 0.18s ease, opacity 0.18s ease;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  display: grid;
+  place-items: center;
+  filter: drop-shadow(0 10px 24px rgba(0, 0, 0, 0.42)) drop-shadow(0 0 12px rgba(255, 255, 255, 0.18));
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), filter 0.24s ease;
 }
 
-.svai-launcher:hover {
-  transform: translateY(-2px);
-  background: rgba(24, 25, 31, 0.88);
-  border-color: rgba(244, 185, 108, 0.45);
+.svai-orb-btn:hover {
+  transform: scale(1.07) translateY(-2px);
+  filter: drop-shadow(0 14px 28px rgba(0, 0, 0, 0.46)) drop-shadow(0 0 18px rgba(255, 255, 255, 0.34));
 }
 
-.svai-launcher:active {
-  transform: scale(0.97);
+.svai-orb-btn:active,
+.svai-orb-wrap.is-holding .svai-orb-btn {
+  transform: scale(0.95);
 }
 
-.svai-root.is-open .svai-launcher {
+.svai-orb-wrap.is-voice-active .svai-orb-btn {
+  transform: scale(1.06);
+  filter: drop-shadow(0 0 18px rgba(130, 175, 255, 0.55)) drop-shadow(0 10px 24px rgba(0, 0, 0, 0.45));
+}
+
+.svai-orb-host {
+  position: relative;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  overflow: hidden;
+}
+
+.svai-orb-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.svai-orb-fallback {
+  position: absolute;
+  inset: 2%;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #ffffff, #ededf0 70%, #dcdce2);
+}
+
+.svai-orb-eye {
+  position: absolute;
+  width: 12%;
+  height: 26%;
+  top: 35%;
+  border-radius: 999px;
+  background: #09090b;
+}
+.svai-orb-eye--l { left: 31%; }
+.svai-orb-eye--r { left: 57%; }
+
+.svai-root.is-open .svai-orb-wrap {
   opacity: 0;
   pointer-events: none;
-  transform: scale(0.92);
+  transform: scale(0.88);
+  transition: opacity 0.18s ease, transform 0.18s ease;
 }
 
-.svai-launcher-dot {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: linear-gradient(135deg, #f5be6b, #e27d48);
-  box-shadow: 0 0 10px rgba(245, 190, 107, 0.7);
+/* ============================================================================
+ * 2. Bottom-Bar Gemini Aurora Glow (ONLY bottom edge — screen does not light up)
+ * ============================================================================ */
+.svai-aurora-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 6px;
+  z-index: 9490;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(10px);
+  transition: opacity 0.32s ease, transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.svai-launcher-mic {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.09);
-  margin-left: 2px;
-  transition: background 0.15s ease;
+.svai-aurora-bar.is-active {
+  opacity: 1;
+  transform: translateY(0);
 }
 
-.svai-launcher-mic:hover {
-  background: rgba(245, 190, 107, 0.25);
+.svai-aurora-bar::before,
+.svai-aurora-bar::after {
+  content: '';
+  position: absolute;
+  left: -8%;
+  right: -8%;
+  bottom: 0;
+  background: linear-gradient(
+    90deg,
+    #4285f4 0%,
+    #7b8cff 18%,
+    #a875e8 36%,
+    #e56b8b 52%,
+    #5cc8ff 70%,
+    #6ee7d2 86%,
+    #4285f4 100%
+  );
+  background-size: 220% 100%;
+  animation: svai-aurora-flow 4.2s linear infinite;
 }
 
-/* Popup Panel */
+/* Crisp glowing bottom core strip */
+.svai-aurora-bar::before {
+  height: 4px;
+  filter: blur(1px);
+  opacity: 0.96;
+}
+
+/* Soft upward feathered aurora bloom strictly along the bottom bar */
+.svai-aurora-bar::after {
+  height: 36px;
+  bottom: -10px;
+  filter: blur(20px);
+  opacity: 0.72;
+}
+
+@keyframes svai-aurora-flow {
+  0% { background-position: 0% 50%; }
+  100% { background-position: 220% 50%; }
+}
+
+/* Hands-free floating frosted transcript pill right above bottom aurora bar */
+.svai-voice-pill {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  z-index: 9495;
+  max-width: min(560px, calc(100vw - 110px));
+  padding: 10px 18px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(14, 16, 20, 0.42);
+  backdrop-filter: blur(26px) saturate(140%);
+  -webkit-backdrop-filter: blur(26px) saturate(140%);
+  color: #ffffff;
+  font-family: var(--font-sans, 'Inter', -apple-system, BlinkMacSystemFont, sans-serif);
+  font-size: 13.5px;
+  line-height: 1.4;
+  text-align: center;
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(-50%, 14px) scale(0.96);
+  transition: opacity 0.24s ease, transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.svai-voice-pill.is-active {
+  opacity: 1;
+  transform: translate(-50%, 0) scale(1);
+}
+
+/* ============================================================================
+ * 3. Pure Frosted / Acrylic Glass Chat Popup (Zero Orange Tint, White Accents)
+ * ============================================================================ */
 .svai-panel {
   pointer-events: auto;
   position: fixed;
-  right: 20px;
-  bottom: 20px;
-  width: 376px;
+  right: 22px;
+  bottom: 22px;
+  width: 382px;
   max-width: calc(100vw - 24px);
-  height: 540px;
+  height: 556px;
   max-height: calc(100vh - 36px);
   display: flex;
   flex-direction: column;
-  border-radius: 18px;
-  border: 1px solid rgba(255, 245, 225, 0.15);
-  background: rgba(15, 16, 20, 0.88);
-  backdrop-filter: blur(22px);
-  -webkit-backdrop-filter: blur(22px);
-  box-shadow: 0 22px 60px rgba(0, 0, 0, 0.56), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  border-radius: 22px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(14, 16, 20, 0.34);
+  backdrop-filter: blur(28px) saturate(140%);
+  -webkit-backdrop-filter: blur(28px) saturate(140%);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.44), inset 0 1px 0 rgba(255, 255, 255, 0.18);
   overflow: hidden;
   opacity: 0;
-  transform: translateY(14px) scale(0.96);
+  transform: translateY(16px) scale(0.95);
   transform-origin: bottom right;
   pointer-events: none;
-  transition: opacity 0.2s cubic-bezier(0.22, 1, 0.36, 1), transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: opacity 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .svai-root.is-open .svai-panel {
@@ -123,33 +270,61 @@
   align-items: center;
   justify-content: space-between;
   padding: 13px 14px 11px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-  background: rgba(255, 255, 255, 0.02);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.04);
 }
 
 .svai-title-wrap {
   display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.svai-header-orb {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 30%, #ffffff, #eaecef 76%, #d8dbe2);
+  position: relative;
+  flex-shrink: 0;
+  box-shadow: 0 2px 10px rgba(255, 255, 255, 0.22);
+}
+
+.svai-header-orb::before,
+.svai-header-orb::after {
+  content: '';
+  position: absolute;
+  width: 3.5px;
+  height: 7.5px;
+  top: 10px;
+  border-radius: 99px;
+  background: #09090b;
+}
+.svai-header-orb::before { left: 9px; }
+.svai-header-orb::after { right: 9px; }
+
+.svai-title-meta {
+  display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 1px;
   min-width: 0;
 }
 
 .svai-title-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 14px;
-  font-weight: 700;
-  color: #faf7f0;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #ffffff;
+  letter-spacing: -0.01em;
 }
 
 .svai-context-badge {
   font-size: 11px;
-  color: rgba(244, 232, 210, 0.72);
+  color: rgba(255, 255, 255, 0.68);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: 230px;
+  max-width: 205px;
 }
 
 .svai-header-actions {
@@ -161,10 +336,10 @@
 .svai-icon-btn {
   width: 30px;
   height: 30px;
-  border-radius: 8px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  background: rgba(255, 255, 255, 0.05);
-  color: rgba(247, 244, 236, 0.85);
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(255, 255, 255, 0.85);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -173,21 +348,21 @@
 }
 
 .svai-icon-btn:hover {
-  background: rgba(255, 255, 255, 0.13);
+  background: rgba(255, 255, 255, 0.16);
   color: #ffffff;
 }
 
 .svai-icon-btn.is-active {
-  background: rgba(245, 190, 107, 0.22);
-  border-color: rgba(245, 190, 107, 0.5);
-  color: #f8ca7e;
+  background: rgba(255, 255, 255, 0.22);
+  border-color: rgba(255, 255, 255, 0.42);
+  color: #ffffff;
 }
 
 /* Messages */
 .svai-messages {
   flex: 1;
   overflow-y: auto;
-  padding: 14px 14px 8px;
+  padding: 14px 14px 10px;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -195,61 +370,218 @@
 }
 
 .svai-messages::-webkit-scrollbar {
-  width: 5px;
+  width: 4px;
 }
 .svai-messages::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.15);
+  background: rgba(255, 255, 255, 0.20);
   border-radius: 99px;
 }
 
 .svai-msg {
   max-width: 88%;
-  padding: 9px 12px;
-  border-radius: 13px;
+  padding: 10px 13px;
+  border-radius: 15px;
   font-size: 13px;
-  line-height: 1.48;
+  line-height: 1.5;
   word-wrap: break-word;
   white-space: pre-wrap;
+  animation: svai-msg-in 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes svai-msg-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
 .svai-msg.is-user {
   align-self: flex-end;
-  background: linear-gradient(135deg, rgba(226, 134, 72, 0.9), rgba(201, 104, 52, 0.92));
-  color: #fffaf3;
-  border-bottom-right-radius: 4px;
+  background: rgba(255, 255, 255, 0.92);
+  color: #0b0c0f;
+  font-weight: 500;
+  border-bottom-right-radius: 5px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.16);
 }
 
 .svai-msg.is-ai {
   align-self: flex-start;
-  background: rgba(255, 255, 255, 0.07);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  color: #f2eee6;
-  border-bottom-left-radius: 4px;
-}
-
-.svai-msg.is-system {
-  align-self: center;
-  max-width: 96%;
-  padding: 6px 10px;
-  font-size: 11.5px;
-  color: rgba(245, 190, 107, 0.92);
-  background: rgba(245, 190, 107, 0.1);
-  border: 1px solid rgba(245, 190, 107, 0.22);
-  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  color: rgba(255, 255, 255, 0.95);
+  border-bottom-left-radius: 5px;
 }
 
 .svai-msg strong {
-  color: #fff6e6;
+  color: #ffffff;
   font-weight: 600;
 }
 
 .svai-msg code {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 12px;
-  padding: 1px 5px;
-  border-radius: 5px;
-  background: rgba(0, 0, 0, 0.34);
-  color: #ffd799;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+}
+
+/* ============================================================================
+ * 4. KokonutUI AITextLoading (Per-letter blur enter/exit + wave shimmer)
+ * ============================================================================ */
+.svai-thinking-wrap {
+  display: inline-flex;
+  align-items: center;
+  min-height: 20px;
+}
+
+.svai-thinking-word {
+  display: inline-flex;
+  white-space: pre;
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: #ffffff;
+}
+
+.svai-thinking-word.is-exiting {
+  animation: svai-think-exit 0.15s cubic-bezier(0.23, 1, 0.32, 1) forwards;
+}
+
+.svai-thinking-char {
+  display: inline-block;
+  opacity: 0;
+  animation: svai-char-enter 0.28s cubic-bezier(0.23, 1, 0.32, 1) forwards;
+}
+
+.kokonut-ai-wave {
+  display: inline-block;
+  animation: kokonut-ai-wave 1.6s ease-in-out infinite both;
+}
+
+@keyframes svai-char-enter {
+  from { opacity: 0; transform: translateY(7px); filter: blur(4px); }
+  to { opacity: 1; transform: translateY(0); filter: blur(0px); }
+}
+
+@keyframes svai-think-exit {
+  from { opacity: 1; transform: translateY(0); filter: blur(0px); }
+  to { opacity: 0; transform: translateY(-5px); filter: blur(3px); }
+}
+
+@keyframes kokonut-ai-wave {
+  50% { opacity: 0.30; }
+}
+
+/* ============================================================================
+ * 5. Originkit Typewriter Cursor
+ * ============================================================================ */
+.svai-tw-cursor {
+  display: inline-block;
+  color: #ffffff;
+  margin-left: 2px;
+  font-weight: 600;
+  animation: svai-tw-blink 0.8s steps(2, start) infinite;
+}
+
+@keyframes svai-tw-blink {
+  0%, 49% { opacity: 1; }
+  50%, 100% { opacity: 0; }
+}
+
+/* ============================================================================
+ * 6. GlyphMound Voice Card (Inside Chat Popup)
+ * ============================================================================ */
+.svai-gmv-slot {
+  display: none;
+  padding: 0 12px 8px;
+}
+
+.svai-gmv-slot.is-active {
+  display: block;
+  animation: svai-msg-in 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.svai-gmv-card {
+  position: relative;
+  width: 100%;
+  height: 112px;
+  border-radius: 16px;
+  overflow: hidden;
+  background: rgba(8, 9, 12, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+.svai-gmv-top {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px 0;
+}
+
+.svai-gmv-transcript {
+  font-size: 12.5px;
+  color: rgba(255, 255, 255, 0.88);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 240px;
+}
+
+.svai-gmv-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: rgba(255, 255, 255, 0.68);
+}
+
+.svai-gmv-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #ffffff;
+  animation: kokonut-ai-wave 1.1s ease-in-out infinite;
+}
+
+.svai-gmv-canvas {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.svai-gmv-stop {
+  position: absolute;
+  right: 11px;
+  bottom: 12px;
+  z-index: 3;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  background: rgba(255, 255, 255, 0.14);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background 0.15s ease, transform 0.14s ease;
+}
+
+.svai-gmv-stop:hover {
+  background: rgba(255, 255, 255, 0.26);
+}
+
+.svai-gmv-stop:active {
+  transform: scale(0.93);
+}
+
+.svai-gmv-stop-sq {
+  width: 10px;
+  height: 10px;
+  border-radius: 2.5px;
+  background: #ffffff;
 }
 
 /* Quick Chips */
@@ -267,20 +599,20 @@
 
 .svai-chip {
   flex: 0 0 auto;
-  padding: 5px 10px;
+  padding: 5px 11px;
   border-radius: 999px;
-  border: 1px solid rgba(255, 245, 225, 0.14);
-  background: rgba(255, 255, 255, 0.05);
-  color: rgba(247, 241, 230, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(255, 255, 255, 0.90);
   font-size: 11.5px;
   cursor: pointer;
-  transition: background 0.15s ease, border-color 0.15s ease;
+  transition: background 0.15s ease, border-color 0.15s ease, transform 0.14s ease;
 }
 
 .svai-chip:hover {
-  background: rgba(245, 190, 107, 0.16);
-  border-color: rgba(245, 190, 107, 0.4);
-  color: #fff;
+  background: rgba(255, 255, 255, 0.18);
+  border-color: rgba(255, 255, 255, 0.42);
+  color: #ffffff;
 }
 
 /* Input Bar */
@@ -289,89 +621,97 @@
   align-items: center;
   gap: 7px;
   padding: 10px 12px 12px;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
-  background: rgba(10, 11, 14, 0.55);
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.03);
 }
 
 .svai-input {
   flex: 1;
   min-width: 0;
   padding: 9px 12px;
-  border-radius: 11px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  background: rgba(255, 255, 255, 0.06);
-  color: #faf7f0;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.07);
+  color: #ffffff;
   font-size: 13px;
   outline: none;
   transition: border-color 0.15s ease, background 0.15s ease;
 }
 
 .svai-input::placeholder {
-  color: rgba(244, 238, 228, 0.45);
+  color: rgba(255, 255, 255, 0.48);
 }
 
 .svai-input:focus {
-  border-color: rgba(245, 190, 107, 0.55);
-  background: rgba(255, 255, 255, 0.09);
+  border-color: rgba(255, 255, 255, 0.52);
+  background: rgba(255, 255, 255, 0.11);
 }
 
 .svai-mic-btn,
 .svai-send-btn {
   width: 36px;
   height: 36px;
-  border-radius: 10px;
-  border: none;
+  border-radius: 11px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
   flex-shrink: 0;
-  transition: transform 0.14s ease, background 0.15s ease;
+  transition: transform 0.14s ease, background 0.15s ease, color 0.15s ease;
 }
 
 .svai-mic-btn {
   background: rgba(255, 255, 255, 0.08);
-  color: #f7f4ec;
+  color: #ffffff;
 }
 
 .svai-mic-btn:hover {
-  background: rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.18);
 }
 
 .svai-mic-btn.is-listening {
-  background: #d94b3d;
-  color: #fff;
-  animation: svai-pulse 1.2s infinite ease-in-out;
+  background: #ffffff;
+  color: #09090b;
+  border-color: #ffffff;
 }
 
 .svai-send-btn {
-  background: linear-gradient(135deg, #f0b15b, #d9733f);
-  color: #15120e;
+  background: #ffffff;
+  color: #09090b;
+  border-color: #ffffff;
 }
 
 .svai-send-btn:hover {
-  filter: brightness(1.08);
+  background: rgba(255, 255, 255, 0.88);
 }
 
 .svai-send-btn:disabled {
-  opacity: 0.45;
+  opacity: 0.4;
   cursor: default;
 }
 
-@keyframes svai-pulse {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(217, 75, 61, 0.6); }
-  50% { box-shadow: 0 0 0 8px rgba(217, 75, 61, 0); }
+@media (prefers-reduced-motion: reduce) {
+  .kokonut-ai-wave,
+  .svai-tw-cursor,
+  .svai-aurora-bar::before,
+  .svai-aurora-bar::after {
+    animation: none;
+  }
 }
 
 @media (max-width: 640px) {
   .svai-root {
-    right: 12px;
-    bottom: 12px;
+    right: 14px;
+    bottom: 14px;
   }
   .svai-panel {
     right: 12px;
     bottom: 12px;
     width: calc(100vw - 24px);
     height: 70vh;
+  }
+  .svai-orb-hint {
+    display: none;
   }
 }
