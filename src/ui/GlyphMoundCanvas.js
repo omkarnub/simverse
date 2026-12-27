@@ -26,6 +26,8 @@ function pickChar(v) {
   return tier[(Math.random() * tier.length) | 0];
 }
 
+export const GLYPH_FLIGHT_MS = 380;
+
 /**
  * Materializes a spoken word out of the shimmering ASCII glyphs into crisp white text.
  */
@@ -89,6 +91,7 @@ export function createGlyphMoundCanvas(canvas, hostEl) {
   let last = 0;
   let env = 0;
   let chars = [];
+  let particles = [];
   let w = 0;
   let h = 0;
   let dpr = 1;
@@ -161,8 +164,10 @@ export function createGlyphMoundCanvas(canvas, hostEl) {
     const usableW = Math.max(60, rightLimit - 10);
     const cols = Math.floor(usableW / cw);
     const x0 = 10;
-    const maxPeakH = Math.max(22, h - 8);
-    const rows = Math.max(4, Math.min(9, Math.floor((h - 4) / rh)));
+    // The canvas covers the whole composer so glyphs can fly up to the words;
+    // the mound itself stays below the transcript row.
+    const maxPeakH = Math.max(22, h - 42);
+    const rows = Math.max(4, Math.min(9, Math.floor((h - 38) / rh)));
     if (chars.length !== cols * rows) chars = new Array(cols * rows).fill('');
 
     ctx.font = '500 7.6px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
@@ -205,6 +210,24 @@ export function createGlyphMoundCanvas(canvas, hostEl) {
       }
     }
 
+    if (particles.length) {
+      ctx.font = '500 8.4px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+      particles = particles.filter((p) => {
+        const u = (now - p.born) / p.dur;
+        if (u >= 1.3) return false;
+        if (u < 0) return true;
+        const m = Math.min(1, u);
+        const q = m < 0.5 ? 4 * m * m * m : 1 - (-2 * m + 2) ** 3 / 2;
+        const a = 1 - q;
+        const x = a * a * p.x0 + 2 * a * q * p.cx + q * q * p.x1;
+        const y = a * a * p.y0 + 2 * a * q * p.cy + q * q * p.y1;
+        const fade = u <= 1 ? 1 : 1 - (u - 1) / 0.3;
+        ctx.fillStyle = `rgba(255, 255, 255, ${(0.95 * fade).toFixed(3)})`;
+        ctx.fillText(p.ch, x, y);
+        return true;
+      });
+    }
+
     if ('filter' in ctx && !still) {
       ctx.save();
       ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -221,6 +244,7 @@ export function createGlyphMoundCanvas(canvas, hostEl) {
       active = true;
       last = performance.now();
       targetEnergy = 0.38;
+      particles = [];
       resize();
       if (!raf) raf = requestAnimationFrame(tick);
     },
@@ -230,8 +254,35 @@ export function createGlyphMoundCanvas(canvas, hostEl) {
     pulse() {
       targetEnergy = 1.0;
     },
+    /** Stream glyphs from the top of the mound to a word element. */
+    emit(el, length, delayMs = 0) {
+      if (!active || w <= 0) return;
+      const host = canvas.getBoundingClientRect();
+      const r = el.getBoundingClientRect();
+      const c = moundCentre(clock);
+      const n = Math.min(24, 10 + length * 2);
+      const born = performance.now() + delayMs;
+      for (let k = 0; k < n; k++) {
+        const x0 = c + (Math.random() - 0.5) * w * 0.14;
+        const y0 = h - 4 - smooth(env) * Math.max(22, h - 42) * shape(x0, clock, false) + 4;
+        const x1 = r.left - host.left + Math.random() * r.width;
+        const y1 = r.top - host.top + r.height / 2 + (Math.random() - 0.5) * r.height * 0.6;
+        particles.push({
+          born: born + Math.random() * 90,
+          dur: GLYPH_FLIGHT_MS * (0.75 + Math.random() * 0.25),
+          x0,
+          y0,
+          x1,
+          y1,
+          cx: (x0 + x1) / 2 + (Math.random() - 0.3) * 40,
+          cy: Math.min(y0, y1) - 4 - Math.random() * 18,
+          ch: GLYPH_POOL[(Math.random() * GLYPH_POOL.length) | 0],
+        });
+      }
+    },
     stop() {
       active = false;
+      particles = [];
     },
     destroy() {
       active = false;

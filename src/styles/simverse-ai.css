@@ -755,12 +755,12 @@
   animation: kokonut-ai-wave 1.1s ease-in-out infinite;
 }
 
-/* Strictly below the top transcript row so glyphs NEVER overlap text */
+/* Full composer height: the mound stays low, flying glyphs reach the transcript */
 .svai-voice-stage {
   position: absolute;
   left: 0;
   right: 0;
-  top: 34px;
+  top: 0;
   bottom: 0;
   z-index: 1;
   pointer-events: none;

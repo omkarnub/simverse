@@ -1,6 +1,6 @@
 import '../styles/simverse-ai.css';
 import { createLiveOrbWidget } from './LiveOrbWidget.js';
-import { createGlyphMoundCanvas, animateWordFromGlyphs } from './GlyphMoundCanvas.js';
+import { createGlyphMoundCanvas, animateWordFromGlyphs, GLYPH_FLIGHT_MS } from './GlyphMoundCanvas.js';
 
 const DEFAULT_WORKER_URL = 'https://simverse-ai.126omkar4024.workers.dev';
 const HISTORY_STORAGE_KEY = 'simverse_ai_history_v1';
@@ -507,16 +507,28 @@ export function initSimVerseAI({
       existing[i].remove();
     }
 
+    const flies =
+      container === voiceTranscriptEl &&
+      !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
     for (let i = common; i < words.length; i++) {
       const span = document.createElement('span');
       span.className = 'svai-live-word';
-      const delay = Math.min(160, (i - common) * 35);
+      const flight = flies && i >= existing.length ? GLYPH_FLIGHT_MS : 0;
+      const delay = flight + Math.min(160, (i - common) * 35);
       span.style.animationDelay = `${delay}ms`;
       container.appendChild(span);
       animateWordFromGlyphs(span, words[i], delay);
     }
 
     container.scrollLeft = container.scrollWidth;
+
+    if (flies) {
+      const spans = container.querySelectorAll('.svai-live-word');
+      for (let i = existing.length; i < spans.length; i++) {
+        glyphMound.emit(spans[i], words[i].length, Math.min(160, (i - common) * 35));
+      }
+    }
   }
 
   function updateLiveTranscriptUI(text, asHandsFree) {
@@ -822,8 +834,12 @@ export function initSimVerseAI({
     }, 30000);
 
     // 1. Live mic stream for real-time GlyphMound RMS + silent fallback recorder
+    // Android gives the mic to only one consumer: a parallel getUserMedia stream
+    // leaves Web Speech deaf, so let recognition own the mic there.
+    const isAndroid = /Android/i.test(navigator.userAgent);
+    const speechOwnsMic = isAndroid && Boolean(SpeechRec) && !webSpeechBlocked;
     let micStream = null;
-    if (navigator.mediaDevices?.getUserMedia) {
+    if (!speechOwnsMic && navigator.mediaDevices?.getUserMedia) {
       try {
         micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
       } catch (err) {
@@ -909,8 +925,12 @@ export function initSimVerseAI({
         const rec = new SpeechRec();
         rec.lang = 'en-US';
         rec.interimResults = true;
-        rec.continuous = !asHandsFree;
+        rec.continuous = !asHandsFree && !isAndroid;
         activeRecognition = rec;
+
+        let committed = ''; // words from earlier recognition runs in this session
+        let emptyRestarts = 0;
+        let heardThisRun = false;
 
         rec.onresult = (event) => {
           if (sessionId !== voiceSessionSeq) return;
@@ -920,8 +940,10 @@ export function initSimVerseAI({
             full += event.results[i][0].transcript;
             if (event.results[i].isFinal) isFinal = true;
           }
-          const clean = full.trim();
+          const spoken = full.trim();
+          const clean = spoken ? `${committed} ${spoken}`.trim() : '';
           if (clean) {
+            heardThisRun = true;
             latestTranscript = clean;
             glyphMound.pulse();
             updateLiveTranscriptUI(clean, handsFreeMode);
@@ -931,6 +953,11 @@ export function initSimVerseAI({
           }
         };
 
+        if (speechOwnsMic) {
+          rec.onsoundstart = () => glyphMound.pulse();
+          rec.onspeechstart = () => glyphMound.pulse();
+        }
+
         rec.onerror = (event) => {
           if (sessionId !== voiceSessionSeq) return;
           const code = event?.error || '';
@@ -939,6 +966,12 @@ export function initSimVerseAI({
             activeRecognition = null;
             if (activeRecorder) {
               startRollingLiveSpeech(sessionId, asHandsFree);
+              return;
+            }
+            if (speechOwnsMic) {
+              // No recorder running: restart the session on the fallback path.
+              finishVoiceSession('cancel');
+              startListening(asHandsFree);
               return;
             }
           }
@@ -957,12 +990,33 @@ export function initSimVerseAI({
         rec.onend = () => {
           if (sessionId !== voiceSessionSeq) return;
           if (webSpeechBlocked && activeRecorder) return;
-          // If Web Speech ended prematurely before user clicked Stop/Send while recorder is alive, keep listening via rolling speech!
-          if (!asHandsFree && activeRecorder) {
-            webSpeechBlocked = true;
-            activeRecognition = null;
-            startRollingLiveSpeech(sessionId, asHandsFree);
-            return;
+          // Recognition ends by itself after a pause. Restart it so words stay live,
+          // and fall back to the recorder only if it keeps ending with nothing.
+          if (!asHandsFree) {
+            emptyRestarts = heardThisRun ? 0 : emptyRestarts + 1;
+            heardThisRun = false;
+            committed = latestTranscript;
+            if (emptyRestarts < 4) {
+              try {
+                rec.start();
+                return;
+              } catch {
+                // fall through to the recorder
+              }
+            }
+            if (activeRecorder) {
+              activeRecognition = null;
+              startRollingLiveSpeech(sessionId, asHandsFree);
+              return;
+            }
+            // No recorder (Android) and recognition keeps quitting instantly: it is
+            // broken here, not just quiet, so restart on the recorder path.
+            if (speechOwnsMic && !latestTranscript && Date.now() - startedAt < 4000) {
+              webSpeechBlocked = true;
+              finishVoiceSession('cancel');
+              startListening(false);
+              return;
+            }
           }
           if (asHandsFree && activeRecorder && !latestTranscript.trim() && Date.now() - startedAt < 1500) {
             webSpeechBlocked = true;
