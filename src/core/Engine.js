@@ -647,24 +647,74 @@ export class Engine {
     }
   }
 
-  // Lite only: proactively protect 60fps on weaker mobile GPUs, recover smoothly when fast
+  /**
+   * Pre-compiles ALL scene shaders and uploads EVERY texture to GPU memory behind the preloader
+   * so scrolling to the Register, Notice Board, or any table causes ZERO mid-tour stalls.
+   */
+  prewarmScene(tempVisibleObjects = []) {
+    const prevVis = tempVisibleObjects.map((obj) => (obj ? obj.visible : false));
+    tempVisibleObjects.forEach((obj) => {
+      if (obj) obj.visible = true;
+    });
+
+    try {
+      this.renderer.compile(this.scene, this.camera);
+    } catch {
+      // ignore shader compile quirks on exotic drivers
+    }
+
+    // Pre-upload every unique texture across the entire scene (including off-screen walls/boards/register)
+    const seen = new Set();
+    const mapKeys = ['map', 'bumpMap', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'alphaMap'];
+    this.scene.traverse((obj) => {
+      if (!obj.isMesh || !obj.material) return;
+      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+      for (const m of mats) {
+        if (!m) continue;
+        for (const key of mapKeys) {
+          const tex = m[key];
+          if (tex && tex.isTexture && !seen.has(tex)) {
+            seen.add(tex);
+            try {
+              this.renderer.initTexture(tex);
+            } catch {
+              // ignore individual texture init errors
+            }
+          }
+        }
+      }
+    });
+
+    // Render 2 silent warm-up frames while still behind the preloader curtain
+    this.render();
+    this.render();
+
+    tempVisibleObjects.forEach((obj, i) => {
+      if (obj) obj.visible = prevVis[i];
+    });
+  }
+
+  // Lite only: protect smoothness without oscillating or reallocating mid-scroll
   adaptLite() {
     if (this.quality.id !== 'lite') return;
     const now = performance.now();
     const ms = now - (this._last || now);
     this._last = now;
     if (ms <= 0 || ms > 250) return; // tab switch or loading stall
+    if (this._liteCooldownUntil && now < this._liteCooldownUntil) return;
     this._sum = (this._sum || 0) + ms;
     this._n = (this._n || 0) + 1;
-    if (this._n < 60) return;
+    if (this._n < 120) return;
     const avg = this._sum / this._n;
     this._sum = this._n = 0;
     const scale = this.liteScale || 1;
-    if (avg > 22 && scale > 0.78) {
-      this.liteScale = Math.max(0.78, scale - 0.07);
+    if (avg > 28 && scale > 0.78) {
+      this.liteScale = Math.max(0.78, scale - 0.08);
+      this._liteCooldownUntil = now + 4000;
       this.applySize();
-    } else if (avg < 15.5 && scale < 1.0) {
+    } else if (avg < 14 && scale < 1.0) {
       this.liteScale = Math.min(1.0, scale + 0.06);
+      this._liteCooldownUntil = now + 6000;
       this.applySize();
     }
   }

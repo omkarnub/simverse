@@ -856,7 +856,27 @@ async function bootstrap() {
     { passive: true }
   );
 
-  // 7. Reveal Expanded 3D Hero Stage -> Trigger Super-Smooth Top-to-Eye-Level Camera Descent
+  // 7. Pre-load fonts, compile ALL shaders & upload ALL textures behind the preloader (zero mid-scroll lag!)
+  preloader.setProgress(91);
+  if (document.fonts?.ready) {
+    await Promise.race([
+      document.fonts.ready,
+      new Promise((r) => window.setTimeout(r, 1800)),
+    ]);
+  }
+  preloader.setProgress(95);
+  engine.prewarmScene(
+    teacherRegister
+      ? [
+          teacherRegister.leftPageMesh,
+          teacherRegister.rightPageMesh,
+          teacherRegister.leftHighlight,
+          teacherRegister.rightHighlight,
+        ]
+      : []
+  );
+
+  // Reveal Expanded 3D Hero Stage -> Trigger Super-Smooth Top-to-Eye-Level Camera Descent
   const revealOpeningCaption = () => {
     if (captionRevealed) return;
     captionRevealed = true;
