@@ -2914,7 +2914,9 @@ select {
     transition: none;
   }
 }
-  </style>
+  html { overflow-x: clip; }
+@media (max-width: 640px) { .bcl-topbar-inner { padding-left: max(var(--space-3), env(safe-area-inset-left, 0px)); padding-right: max(var(--space-3), env(safe-area-inset-right, 0px)); } }
+</style>
 </head>
 <body>
   <div id="app"></div>

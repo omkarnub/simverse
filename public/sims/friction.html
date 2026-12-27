@@ -409,7 +409,7 @@ p { margin: 0; overflow-wrap: break-word; }
   .nav-tab { padding: 0 11px; font-size: 0.8rem; }
 }
 @media (max-width: 640px) {
-  .topbar { padding: 10px 12px; gap: 8px; }
+  .topbar { padding: max(10px, env(safe-area-inset-top, 0px)) max(12px, env(safe-area-inset-right, 0px)) 10px max(12px, env(safe-area-inset-left, 0px)); gap: 8px; }
   .topbar-right { width: 100%; justify-content: space-between; gap: 8px; }
   .nav-tabs { flex: 1 1 auto; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .nav-tab { padding: 0 6px; text-align: center; font-size: 0.78rem; min-height: 34px; }
@@ -1554,6 +1554,7 @@ p { margin: 0; overflow-wrap: break-word; }
   }
 }
 
+#planePullGroup[hidden] { display: none !important; }
 </style>
 </head>
 

@@ -1,9 +1,9 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Determination of ICR â€” Slider-Crank Mechanism | MECHANICS LAB</title>
+  <title>Determination of ICR — Slider-Crank Mechanism | MECHANICS LAB</title>
 
   <!-- Typography: Goride-sans & Google Sans with Space Grotesk / Plus Jakarta Sans fallbacks -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -59,6 +59,7 @@
     }
 
     :root[data-theme="dark"] {
+      color-scheme: dark;
       --bg: #090909;
       --surface: #141414;
       --surface-subtle: #1C1C1C;
@@ -72,6 +73,7 @@
     }
 
     :root[data-theme="light"] {
+      color-scheme: light;
       --bg: #F7F6F2;
       --surface: #FFFFFF;
       --surface-subtle: #EFEDE6;
@@ -101,14 +103,14 @@
       line-height: 1.6;
       -webkit-font-smoothing: antialiased;
       -moz-osx-font-smoothing: grayscale;
-      overflow-x: hidden;
+      overflow-x: clip;
     }
 
     body {
       background-color: var(--bg);
       color: var(--text);
       min-height: 100vh;
-      overflow-x: hidden;
+      overflow-x: clip;
       transition: background-color var(--dur-med) var(--ease-out), color var(--dur-med) var(--ease-out);
     }
 
@@ -516,73 +518,42 @@
       white-space: nowrap;
       transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
     }
+    .icr-btn:hover { border-color: var(--text); }
+    .icr-btn:active { transform: translateY(1px); }
+    .icr-btn-primary { background-color: var(--inv-bg); color: var(--inv-text); border-color: var(--inv-bg); }
+    .icr-btn-primary:hover { opacity: 0.9; border-color: var(--inv-bg); }
     .icr-btn::after {
-      content: '';
-      position: absolute;
-      left: var(--ox, 50%);
-      top: var(--oy, 50%);
-      width: var(--od, 240px);
-      height: var(--od, 240px);
-      border-radius: 50%;
-      background: currentColor;
-      opacity: 0;
-      transform: translate(-50%, -50%) scale(0);
+      content: ''; position: absolute; left: var(--ox, 50%); top: var(--oy, 50%);
+      width: var(--od, 240px); height: var(--od, 240px); border-radius: 50%;
+      background: currentColor; opacity: 0; transform: translate(-50%, -50%) scale(0);
       transition: transform 0.5s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.32s ease;
-      pointer-events: none;
-      z-index: -1;
+      pointer-events: none; z-index: -1;
     }
     .icr-btn:hover::after, .icr-btn:focus-visible::after { opacity: 0.12; transform: translate(-50%, -50%) scale(1); }
-    .icr-btn:hover { border-color: var(--text); }
-    .icr-btn:active { transform: scale(0.98); }
-    .icr-btn-primary { background-color: var(--inv-bg); color: var(--inv-text); border-color: var(--inv-bg); }
-    .icr-btn-primary:hover { opacity: 0.94; border-color: var(--inv-bg); }
     .icr-btn-compact { min-height: 36px; padding: 6px 12px; font-size: 0.8rem; }
-
-    /* Ported FlowButton (from ASSETS/components/buttons/button_flow.tsx) */
     .flow-btn {
-      position: relative;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      min-height: 48px;
-      padding: 0 42px;
-      border-radius: 999px;
-      border: 1.5px solid var(--inv-bg);
-      background: var(--inv-bg);
-      color: var(--inv-text);
-      font-family: inherit;
-      font-weight: 600;
-      font-size: 0.92rem;
-      letter-spacing: 0.01em;
-      cursor: pointer;
-      overflow: hidden;
-      isolation: isolate;
+      position: relative; display: inline-flex; align-items: center; justify-content: center;
+      min-height: 48px; padding: 0 42px; border-radius: 999px;
+      border: 1.5px solid var(--inv-bg); background: var(--inv-bg); color: var(--inv-text);
+      font-family: inherit; font-weight: 600; font-size: 0.92rem; letter-spacing: 0.01em;
+      cursor: pointer; overflow: hidden; isolation: isolate;
       transition: border-radius 460ms cubic-bezier(0.23, 1, 0.32, 1), border-color 340ms cubic-bezier(0.23, 1, 0.32, 1), color 340ms cubic-bezier(0.23, 1, 0.32, 1), transform 180ms cubic-bezier(0.23, 1, 0.32, 1);
       -webkit-tap-highlight-color: transparent;
     }
     .flow-btn:hover, .flow-btn:focus-visible { border-radius: 12px; border-color: var(--border-strong); color: var(--text); }
     .flow-btn:active { transform: scale(0.96); }
     .flow-btn .flow-circle {
-      position: absolute;
-      top: 50%; left: 50%;
-      width: 24px; height: 24px;
-      border-radius: 50%;
-      background: var(--surface);
-      transform: translate(-50%, -50%) scale(0);
-      opacity: 0;
+      position: absolute; top: 50%; left: 50%; width: 24px; height: 24px; border-radius: 50%;
+      background: var(--surface); transform: translate(-50%, -50%) scale(0); opacity: 0;
       transition: transform 520ms cubic-bezier(0.19, 1, 0.22, 1), opacity 300ms ease;
-      z-index: 0;
-      pointer-events: none;
-      will-change: transform, opacity;
+      z-index: 0; pointer-events: none; will-change: transform, opacity;
     }
     .flow-btn:hover .flow-circle, .flow-btn:focus-visible .flow-circle { transform: translate(-50%, -50%) scale(22); opacity: 1; }
     .flow-btn .flow-text { position: relative; z-index: 1; transform: translateX(-6px); transition: transform 440ms cubic-bezier(0.23, 1, 0.32, 1); white-space: nowrap; }
     .flow-btn:hover .flow-text, .flow-btn:focus-visible .flow-text { transform: translateX(8px); }
     .flow-btn .flow-arr {
-      position: absolute;
-      width: 16px; height: 16px;
-      z-index: 2;
-      stroke: currentColor; fill: none; stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round;
+      position: absolute; width: 16px; height: 16px; z-index: 2; stroke: currentColor; fill: none;
+      stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round;
       transition: transform 440ms cubic-bezier(0.34, 1.56, 0.64, 1), opacity 300ms ease;
       will-change: transform, opacity;
     }
@@ -631,7 +602,7 @@
     .icr-diagram-caption { font-size: 0.78rem; color: var(--text-muted); text-align: center; padding-top: var(--space-1); border-top: 1px solid var(--border); }
 
     /* =========================================================================
-       9. VIEW 1 â€” HOME PAGE
+       9. VIEW 1 — HOME PAGE
        ========================================================================= */
     .icr-home-stack { display: flex; flex-direction: column; gap: var(--space-5); }
     .icr-hero { padding: var(--space-8) var(--space-6); display: flex; flex-direction: column; gap: var(--space-4); }
@@ -713,7 +684,7 @@
     .icr-credit-role { font-size: 0.84rem; color: var(--text-muted); }
 
     /* =========================================================================
-       10. VIEW 2 â€” SIMULATION WORKSPACE (3D PENCIL / 2D PENCIL / SPLIT)
+       10. VIEW 2 — SIMULATION WORKSPACE (3D PENCIL / 2D PENCIL / SPLIT)
        ========================================================================= */
     .icr-sim-shell { min-height: calc(100vh - var(--topbar-height)); display: flex; flex-direction: column; }
     .icr-sim-workspace { flex: 1; display: grid; grid-template-columns: 1fr; }
@@ -938,34 +909,12 @@
     .icr-param-info.is-open { display: block; }
 
     .icr-range {
-      -webkit-appearance: none;
-      appearance: none;
-      width: 100%;
-      height: 36px;
-      border-radius: 10px;
+      -webkit-appearance: none; appearance: none; width: 100%; height: 38px; border-radius: 10px;
       background:
         repeating-linear-gradient(90deg, color-mix(in srgb, var(--text) 18%, transparent) 0 1px, transparent 1px 11.111%) center bottom 4px / 80% 4px no-repeat,
         linear-gradient(90deg, color-mix(in srgb, var(--text) 16%, transparent) var(--p, 50%), transparent var(--p, 50%)),
         var(--surface-subtle);
-      border: 1px solid var(--border);
-      outline: none;
-      cursor: ew-resize;
-    }
-    .icr-range::-webkit-slider-thumb {
-      -webkit-appearance: none;
-      appearance: none;
-      width: 4px;
-      height: 22px;
-      border-radius: 4px;
-      background: var(--text);
-      border: none;
-    }
-    .icr-range::-moz-range-thumb {
-      width: 4px;
-      height: 22px;
-      border-radius: 4px;
-      background: var(--text);
-      border: none;
+      border: 1px solid var(--border); outline: none; cursor: ew-resize; touch-action: pan-y;
     }
     .icr-range::-webkit-slider-thumb {
       -webkit-appearance: none;
@@ -1010,7 +959,7 @@
     }
 
     /* =========================================================================
-       11. VIEW 3 â€” CALCULATIONS & VISUAL DERIVATIONS
+       11. VIEW 3 — CALCULATIONS & VISUAL DERIVATIONS
        ========================================================================= */
     .icr-calc-header { margin-bottom: var(--space-4); display: flex; flex-direction: column; gap: var(--space-2); }
     .icr-param-pillbar { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
@@ -1273,7 +1222,7 @@
     <aside class="staggered-menu-panel" role="dialog" aria-modal="true" aria-label="Lab navigation drawer">
       <div class="sm-panel-header">
         <span class="sm-panel-eyebrow">MECHANICS LAB // EXP 10</span>
-        <button type="button" id="sm-close-btn" class="sm-close-btn" aria-label="Close menu">Close Ã—</button>
+        <button type="button" id="sm-close-btn" class="sm-close-btn" aria-label="Close menu">Close ×</button>
       </div>
       <ul class="sm-panel-list">
         <li class="sm-panel-itemWrap">
@@ -1322,7 +1271,7 @@
         <!-- Hero Card -->
         <article class="icr-card icr-hero">
           <span class="icr-eyebrow">EXPERIMENT 10 // KINEMATICS OF MACHINERY</span>
-          <h1 class="icr-h1">Determination of ICR â€” Slider-Crank Mechanism</h1>
+          <h1 class="icr-h1">Determination of ICR — Slider-Crank Mechanism</h1>
           <p class="icr-subtitle">
             Explore the Instantaneous Centre of Rotation (<i>I</i><sub>13</sub>) of a connecting rod using synchronized, clutter-free 3D Pencil and 2D Pencil architectural drafting diagrams.
           </p>
@@ -1333,7 +1282,7 @@
               <span class="flow-circle" aria-hidden="true"></span>
               <svg class="flow-arr flow-arr-right" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 5l7 7-7 7"/></svg>
             </button>
-            <button type="button" class="icr-btn" id="hero-theory-btn">Read Theory â†“</button>
+            <button type="button" class="icr-btn" id="hero-theory-btn">Read Theory ↓</button>
           </div>
         </article>
 
@@ -1345,7 +1294,7 @@
               <span class="icr-eyebrow">01 // OBJECTIVE</span>
             </div>
             <p class="icr-aim-text">
-              To locate the Instantaneous Centre of Rotation <strong><i>I</i><sub>13</sub></strong> of the connecting rod <strong><i>AB</i></strong> in a planar slider-crank mechanism and verify that linear velocities satisfy <strong><i>v</i><sub>A</sub> = |<i>Ï‰</i><sub>AB</sub>| Â· <i>IA</i></strong> and <strong>|<i>v</i><sub>B</sub>| = |<i>Ï‰</i><sub>AB</sub>| Â· <i>IB</i></strong>.
+              To locate the Instantaneous Centre of Rotation <strong><i>I</i><sub>13</sub></strong> of the connecting rod <strong><i>AB</i></strong> in a planar slider-crank mechanism and verify that linear velocities satisfy <strong><i>v</i><sub>A</sub> = |<i>ω</i><sub>AB</sub>| · <i>IA</i></strong> and <strong>|<i>v</i><sub>B</sub>| = |<i>ω</i><sub>AB</sub>| · <i>IB</i></strong>.
             </p>
           </article>
 
@@ -1357,15 +1306,15 @@
             <ol class="icr-steps-list">
               <li class="icr-step-item">
                 <span class="icr-step-num">01</span>
-                <p class="icr-step-body">Click <strong>Start Simulation â†’</strong> and toggle between the <strong>3D Pencil</strong>, <strong>2D Pencil</strong>, and <strong>Split</strong> drafting views inside the viewport HUD.</p>
+                <p class="icr-step-body">Click <strong>Start Simulation →</strong> and toggle between the <strong>3D Pencil</strong>, <strong>2D Pencil</strong>, and <strong>Split</strong> drafting views inside the viewport HUD.</p>
               </li>
               <li class="icr-step-item">
                 <span class="icr-step-num">02</span>
-                <p class="icr-step-body">Adjust crank length <i>r</i>, rod length <i>l</i>, angular velocity <i>Ï‰</i>, or initial angle <i>Î¸</i><sub>0</sub> using the inline sliders.</p>
+                <p class="icr-step-body">Adjust crank length <i>r</i>, rod length <i>l</i>, angular velocity <i>ω</i>, or initial angle <i>θ</i><sub>0</sub> using the inline sliders.</p>
               </li>
               <li class="icr-step-item">
                 <span class="icr-step-num">03</span>
-                <p class="icr-step-body">Observe the dashed perpendicular construction rays from <i>Oâ†’A</i> and through <i>B</i> meeting cleanly at <i>I</i><sub>13</sub>.</p>
+                <p class="icr-step-body">Observe the dashed perpendicular construction rays from <i>O→A</i> and through <i>B</i> meeting cleanly at <i>I</i><sub>13</sub>.</p>
               </li>
               <li class="icr-step-item">
                 <span class="icr-step-num">04</span>
@@ -1386,7 +1335,7 @@
             <!-- Accordion 1 (Open by Default): Basic Idea -->
             <div class="icr-accordion-item">
               <button type="button" class="icr-accordion-trigger" aria-expanded="true" aria-controls="theory-acc-1">
-                <span>01. Basic Idea â€” What is an Instantaneous Centre of Rotation (ICR)?</span>
+                <span>01. Basic Idea — What is an Instantaneous Centre of Rotation (ICR)?</span>
                 <span class="icr-accordion-icon" aria-hidden="true">+</span>
               </button>
               <div id="theory-acc-1" class="icr-accordion-panel is-open">
@@ -1413,15 +1362,15 @@
 
                     <line x1="128" y1="116" x2="187" y2="116" stroke="var(--text)" stroke-width="2" />
                     <polygon points="187,116 179,112 179,120" fill="var(--text)" />
-                    <text x="193" y="120" fill="var(--text)" font-size="11" font-weight="600">vá¶œ = Ï‰R</text>
+                    <text x="193" y="120" fill="var(--text)" font-size="11" font-weight="600">vᶜ = ωR</text>
 
                     <line x1="128" y1="52" x2="246" y2="52" stroke="var(--text)" stroke-width="2.2" />
                     <polygon points="246,52 238,48 238,56" fill="var(--text)" />
-                    <text x="252" y="56" fill="var(--text)" font-size="11" font-weight="600">2Ï‰R</text>
+                    <text x="252" y="56" fill="var(--text)" font-size="11" font-weight="600">2ωR</text>
 
                     <circle cx="128" cy="180" r="5.5" fill="var(--surface)" stroke="var(--text)" stroke-width="2" />
                     <circle cx="128" cy="180" r="2" fill="var(--text)" />
-                    <text x="138" y="200" fill="var(--text)" font-size="11" font-weight="700">I (váµ¢ = 0)</text>
+                    <text x="138" y="200" fill="var(--text)" font-size="11" font-weight="700">I (vᵢ = 0)</text>
 
                     <!-- RIGHT: GENERAL RIGID LINK AB -->
                     <text x="334" y="24" fill="var(--text-muted)" font-size="10" font-weight="600" letter-spacing="0.06em">B. GENERAL RIGID LINK AB</text>
@@ -1433,11 +1382,11 @@
 
                     <line x1="382" y1="166" x2="346" y2="130" stroke="var(--text)" stroke-width="2" />
                     <polygon points="346,130 348,139 355,132" fill="var(--text)" />
-                    <text x="330" y="124" fill="var(--text)" font-size="11" font-weight="700">vâ‚</text>
+                    <text x="330" y="124" fill="var(--text)" font-size="11" font-weight="700">vₐ</text>
 
                     <line x1="556" y1="164" x2="606" y2="136" stroke="var(--text)" stroke-width="2" />
                     <polygon points="606,136 597,136 601,144" fill="var(--text)" />
-                    <text x="610" y="134" fill="var(--text)" font-size="11" font-weight="700">váµ¦</text>
+                    <text x="610" y="134" fill="var(--text)" font-size="11" font-weight="700">vᵦ</text>
 
                     <circle cx="382" cy="166" r="4.5" fill="var(--surface)" stroke="var(--text)" stroke-width="2" />
                     <text x="376" y="188" fill="var(--text)" font-size="11" font-weight="700">A</text>
@@ -1449,7 +1398,7 @@
                     <line x1="492" y1="47" x2="492" y2="69" stroke="var(--text)" stroke-width="1.1" />
                     <text x="506" y="62" fill="var(--text)" font-size="11" font-weight="700">I (ICR)</text>
                   </svg>
-                  <figcaption class="icr-diagram-caption">Figure 1 â€” Rolling wheel pivoting about ground contact <i>I</i>, and general rigid link <i>AB</i> locating <i>I</i> by intersecting perpendiculars to $\vec{v}_A$ and $\vec{v}_B$.</figcaption>
+                  <figcaption class="icr-diagram-caption">Figure 1 — Rolling wheel pivoting about ground contact <i>I</i>, and general rigid link <i>AB</i> locating <i>I</i> by intersecting perpendiculars to $\vec{v}_A$ and $\vec{v}_B$.</figcaption>
                 </figure>
 
                 <div class="icr-callout">
@@ -1485,10 +1434,10 @@
                     <rect x="428" y="150" width="48" height="28" rx="5" fill="var(--surface)" stroke="var(--text)" stroke-width="2" />
                     <line x1="198" y1="138" x2="176" y2="90" stroke="var(--text)" stroke-width="2" />
                     <polygon points="176,90 175,99 183,96" fill="var(--text)" />
-                    <text x="150" y="88" fill="var(--text)" font-size="11" font-weight="700">vâ‚ âŠ¥ OA</text>
+                    <text x="150" y="88" fill="var(--text)" font-size="11" font-weight="700">vₐ ⊥ OA</text>
                     <line x1="452" y1="164" x2="394" y2="164" stroke="var(--text)" stroke-width="2" />
                     <polygon points="394,164 402,160 402,168" fill="var(--text)" />
-                    <text x="386" y="156" fill="var(--text)" font-size="11" font-weight="700">váµ¦</text>
+                    <text x="386" y="156" fill="var(--text)" font-size="11" font-weight="700">vᵦ</text>
                     <circle cx="140" cy="164" r="4.5" fill="var(--surface)" stroke="var(--text)" stroke-width="2" />
                     <text x="128" y="184" fill="var(--text)" font-size="11" font-weight="700">O</text>
                     <circle cx="198" cy="138" r="4.5" fill="var(--surface)" stroke="var(--text)" stroke-width="2" />
@@ -1496,9 +1445,9 @@
                     <circle cx="452" cy="164" r="4.5" fill="var(--surface)" stroke="var(--text)" stroke-width="2" />
                     <text x="458" y="198" fill="var(--text)" font-size="11" font-weight="700">B (Slider)</text>
                     <circle cx="452" cy="28" r="6.5" stroke="var(--text)" stroke-width="1.8" />
-                    <text x="466" y="32" fill="var(--text)" font-size="11" font-weight="700">Iâ‚â‚ƒ (xáµ¢, yáµ¢)</text>
+                    <text x="466" y="32" fill="var(--text)" font-size="11" font-weight="700">I₁₃ (xᵢ, yᵢ)</text>
                   </svg>
-                  <figcaption class="icr-diagram-caption">Figure 2 â€” Slider-crank constraint normals: extended crank line $OA$ intersecting vertical ray through slider $B$ at $I_{13}$.</figcaption>
+                  <figcaption class="icr-diagram-caption">Figure 2 — Slider-crank constraint normals: extended crank line $OA$ intersecting vertical ray through slider $B$ at $I_{13}$.</figcaption>
                 </figure>
               </div>
             </div>
@@ -1522,7 +1471,7 @@
             <!-- Accordion 4: Special Configurations -->
             <div class="icr-accordion-item">
               <button type="button" class="icr-accordion-trigger" aria-expanded="false" aria-controls="theory-acc-4">
-                <span>04. Special Configurations (Dead Centres &amp; Singularity at 90Â°/270Â°)</span>
+                <span>04. Special Configurations (Dead Centres &amp; Singularity at 90°/270°)</span>
                 <span class="icr-accordion-icon" aria-hidden="true">+</span>
               </button>
               <div id="theory-acc-4" class="icr-accordion-panel">
@@ -1533,7 +1482,7 @@
                 <figure class="icr-diagram-figure">
                   <svg class="icr-diagram-svg" viewBox="0 0 640 175" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Dead centre versus parallel-ray singularity">
                     <line x1="320" y1="12" x2="320" y2="162" stroke="var(--border-strong)" stroke-dasharray="4 4" stroke-width="1" />
-                    <text x="18" y="24" fill="var(--text-muted)" font-size="10" font-weight="600">DEAD CENTRE (Î¸ = 0Â°)</text>
+                    <text x="18" y="24" fill="var(--text-muted)" font-size="10" font-weight="600">DEAD CENTRE (θ = 0°)</text>
                     <line x1="40" y1="106" x2="286" y2="106" stroke="var(--text)" stroke-width="4" stroke-linecap="round" />
                     <rect x="238" y="92" width="38" height="28" rx="4" fill="var(--surface)" stroke="var(--text)" stroke-width="2" />
                     <circle cx="58" cy="106" r="4.5" fill="var(--surface)" stroke="var(--text)" stroke-width="2" />
@@ -1541,9 +1490,9 @@
                     <circle cx="257" cy="106" r="4.5" fill="var(--surface)" stroke="var(--text)" stroke-width="2" />
                     <text x="52" y="130" fill="var(--text)" font-size="11" font-weight="700">O</text>
                     <text x="116" y="130" fill="var(--text)" font-size="11" font-weight="700">A</text>
-                    <text x="218" y="142" fill="var(--text)" font-size="11" font-weight="700">B = I (váµ¦ = 0)</text>
+                    <text x="218" y="142" fill="var(--text)" font-size="11" font-weight="700">B = I (vᵦ = 0)</text>
 
-                    <text x="340" y="24" fill="var(--text-muted)" font-size="10" font-weight="600">SINGULARITY (Î¸ = 90Â°)</text>
+                    <text x="340" y="24" fill="var(--text-muted)" font-size="10" font-weight="600">SINGULARITY (θ = 90°)</text>
                     <line x1="390" y1="136" x2="390" y2="38" stroke="var(--text-muted)" stroke-dasharray="5 4" stroke-width="1.4" />
                     <line x1="560" y1="136" x2="560" y2="38" stroke="var(--text-muted)" stroke-dasharray="5 4" stroke-width="1.4" />
                     <line x1="390" y1="136" x2="390" y2="86" stroke="var(--text)" stroke-width="4" stroke-linecap="round" />
@@ -1552,9 +1501,9 @@
                     <circle cx="390" cy="136" r="4.5" fill="var(--surface)" stroke="var(--text)" stroke-width="2" />
                     <circle cx="390" cy="86" r="4.5" fill="var(--surface)" stroke="var(--text)" stroke-width="2" />
                     <circle cx="560" cy="136" r="4.5" fill="var(--surface)" stroke="var(--text)" stroke-width="2" />
-                    <text x="410" y="54" fill="var(--text)" font-size="11" font-weight="700">âˆ¥ I â†’ âˆž (Ï‰â‚áµ¦ = 0)</text>
+                    <text x="410" y="54" fill="var(--text)" font-size="11" font-weight="700">∥ I → ∞ (ωₐᵦ = 0)</text>
                   </svg>
-                  <figcaption class="icr-diagram-caption">Figure 3 â€” Dead Centre ($\theta = 0^\circ$) versus Parallel-Ray Singularity ($\theta = 90^\circ$).</figcaption>
+                  <figcaption class="icr-diagram-caption">Figure 3 — Dead Centre ($\theta = 0^\circ$) versus Parallel-Ray Singularity ($\theta = 90^\circ$).</figcaption>
                 </figure>
               </div>
             </div>
@@ -1564,15 +1513,15 @@
         <!-- Card 04: Interactive Quick-Check Prediction -->
         <article class="icr-card">
           <div class="icr-card-header">
-            <h2 class="icr-h2">Quick Check â€” Predict Before Simulating</h2>
+            <h2 class="icr-h2">Quick Check — Predict Before Simulating</h2>
             <span class="icr-eyebrow">04 // QUICK CHECK</span>
           </div>
           <p class="icr-aim-text">
-            When the crank reaches <strong><i>Î¸</i> = 90Â°</strong> (pointing straight up), what happens to the Instantaneous Centre <strong><i>I</i></strong> and the connecting rod angular velocity <strong><i>Ï‰</i><sub>AB</sub></strong>?
+            When the crank reaches <strong><i>θ</i> = 90°</strong> (pointing straight up), what happens to the Instantaneous Centre <strong><i>I</i></strong> and the connecting rod angular velocity <strong><i>ω</i><sub>AB</sub></strong>?
           </p>
           <div class="icr-pred-options">
-            <button type="button" class="icr-pred-btn" data-pred="a">A. Point <i>I</i> moves onto crank pin <i>A</i> and |<i>Ï‰</i><sub>AB</sub>| reaches its maximum value.</button>
-            <button type="button" class="icr-pred-btn" data-pred="b">B. The perpendicular rays become parallel, <i>I</i> â†’ âˆž, and <i>Ï‰</i><sub>AB</sub> = 0 (pure translation).</button>
+            <button type="button" class="icr-pred-btn" data-pred="a">A. Point <i>I</i> moves onto crank pin <i>A</i> and |<i>ω</i><sub>AB</sub>| reaches its maximum value.</button>
+            <button type="button" class="icr-pred-btn" data-pred="b">B. The perpendicular rays become parallel, <i>I</i> → ∞, and <i>ω</i><sub>AB</sub> = 0 (pure translation).</button>
             <button type="button" class="icr-pred-btn" data-pred="c">C. Point <i>I</i> coincides with slider <i>B</i> and the slider momentarily stops (<i>v</i><sub>B</sub> = 0).</button>
           </div>
           <div id="theory-pred-feedback" class="icr-pred-feedback" aria-live="polite"></div>
@@ -1614,7 +1563,7 @@
             <div class="icr-hud-top">
               <div class="icr-status-badge tabular-nums" id="sim-status-badge">
                 <span class="icr-status-dot" aria-hidden="true"></span>
-                <span id="sim-status-text">PAUSED â€¢ t = 0.00 s</span>
+                <span id="sim-status-text">PAUSED • t = 0.00 s</span>
               </div>
 
               <div class="icr-hud-controls">
@@ -1637,7 +1586,7 @@
             </div>
 
             <div class="icr-hud-bottom">
-              <span class="icr-hint-pill" id="hud-hint">Drag to orbit â€¢ Scroll/Pinch to zoom â€¢ Right-drag to pan</span>
+              <span class="icr-hint-pill" id="hud-hint">Drag to orbit • Scroll/Pinch to zoom • Right-drag to pan</span>
               <span class="icr-hint-pill" id="hud-caption">3D Architectural Graphite Sketch</span>
             </div>
           </div>
@@ -1663,24 +1612,24 @@
                   <div class="icr-readout-val tabular-nums"><span id="ro-time">0.00</span><span class="icr-readout-unit">s</span></div>
                 </div>
                 <div class="icr-readout-tile">
-                  <span class="icr-readout-label"><span>Crank Angle <i>Î¸</i></span></span>
+                  <span class="icr-readout-label"><span>Crank Angle <i>θ</i></span></span>
                   <div class="icr-readout-val tabular-nums"><span id="ro-theta">45.0</span><span class="icr-readout-unit">deg</span></div>
                 </div>
                 <div class="icr-readout-tile">
-                  <span class="icr-readout-label"><span>Rod Angle <i>Ï†</i></span></span>
+                  <span class="icr-readout-label"><span>Rod Angle <i>φ</i></span></span>
                   <div class="icr-readout-val tabular-nums"><span id="ro-phi">13.6</span><span class="icr-readout-unit">deg</span></div>
                 </div>
                 <div class="icr-readout-tile">
-                  <span class="icr-readout-label"><span>Slider Vel <i>v</i><sub>B</sub></span><span class="icr-dir-badge" id="ro-vb-dir">â†</span></span>
-                  <div class="icr-readout-val tabular-nums"><span id="ro-vb">âˆ’0.264</span><span class="icr-readout-unit">m/s</span></div>
+                  <span class="icr-readout-label"><span>Slider Vel <i>v</i><sub>B</sub></span><span class="icr-dir-badge" id="ro-vb-dir">←</span></span>
+                  <div class="icr-readout-val tabular-nums"><span id="ro-vb">−0.264</span><span class="icr-readout-unit">m/s</span></div>
                 </div>
                 <div class="icr-readout-tile">
                   <span class="icr-readout-label"><span>ICR Pos (<i>x</i><sub>I</sub>, <i>y</i><sub>I</sub>)</span></span>
                   <div class="icr-readout-val tabular-nums" style="font-size: 0.86rem;"><span id="ro-icr">0.54, 0.54</span><span class="icr-readout-unit">m</span></div>
                 </div>
                 <div class="icr-readout-tile">
-                  <span class="icr-readout-label"><span>Rod Ang. Vel <i>Ï‰</i><sub>AB</sub></span><span class="icr-dir-badge" id="ro-wab-dir">CW â†»</span></span>
-                  <div class="icr-readout-val tabular-nums"><span id="ro-wab">âˆ’0.485</span><span class="icr-readout-unit">rad/s</span></div>
+                  <span class="icr-readout-label"><span>Rod Ang. Vel <i>ω</i><sub>AB</sub></span><span class="icr-dir-badge" id="ro-wab-dir">CW ↻</span></span>
+                  <div class="icr-readout-val tabular-nums"><span id="ro-wab">−0.485</span><span class="icr-readout-unit">rad/s</span></div>
                 </div>
               </div>
             </div>
@@ -1698,7 +1647,7 @@
                     <span class="icr-param-value tabular-nums" id="val-r">0.15 m</span>
                   </div>
                   <input class="icr-range" type="range" id="slider-r" min="0.05" max="0.30" step="0.01" value="0.15" />
-                  <div id="info-r" class="icr-param-info">Distance from bearing <i>O</i> to crank pin <i>A</i> (0.05â€“0.30 m). Increasing <i>r</i> widens slider stroke (2<i>r</i>) and increases pin speed <i>v</i><sub>A</sub> = <i>Ï‰r</i>.</div>
+                  <div id="info-r" class="icr-param-info">Distance from bearing <i>O</i> to crank pin <i>A</i> (0.05–0.30 m). Increasing <i>r</i> widens slider stroke (2<i>r</i>) and increases pin speed <i>v</i><sub>A</sub> = <i>ωr</i>.</div>
                 </div>
 
                 <div class="icr-param-item">
@@ -1710,31 +1659,31 @@
                     <span class="icr-param-value tabular-nums" id="val-l">0.45 m</span>
                   </div>
                   <input class="icr-range" type="range" id="slider-l" min="0.15" max="0.80" step="0.01" value="0.45" />
-                  <div id="info-l" class="icr-param-info">Connecting rod center-to-center length <i>AB</i> (0.15â€“0.80 m, kept <i>l</i> â‰¥ <i>r</i> + 0.05 m). Increasing <i>l</i> lowers peak obliquity <i>Ï†</i> and |<i>Ï‰</i><sub>AB</sub>|.</div>
+                  <div id="info-l" class="icr-param-info">Connecting rod center-to-center length <i>AB</i> (0.15–0.80 m, kept <i>l</i> ≥ <i>r</i> + 0.05 m). Increasing <i>l</i> lowers peak obliquity <i>φ</i> and |<i>ω</i><sub>AB</sub>|.</div>
                 </div>
 
                 <div class="icr-param-item">
                   <div class="icr-param-head">
                     <span class="icr-param-label-wrap">
-                      <label class="icr-param-label" for="slider-w">Angular Velocity <i>Ï‰</i></label>
+                      <label class="icr-param-label" for="slider-w">Angular Velocity <i>ω</i></label>
                       <button type="button" class="icr-info-btn" aria-expanded="false" aria-controls="info-w" aria-label="Info about Angular Velocity">?</button>
                     </span>
                     <span class="icr-param-value tabular-nums" id="val-w">2.0 rad/s</span>
                   </div>
                   <input class="icr-range" type="range" id="slider-w" min="0.5" max="10.0" step="0.1" value="2.0" />
-                  <div id="info-w" class="icr-param-info">Constant CCW crank angular velocity (0.5â€“10.0 rad/s). Scales all velocities proportionally without changing the geometric location of <i>I</i>.</div>
+                  <div id="info-w" class="icr-param-info">Constant CCW crank angular velocity (0.5–10.0 rad/s). Scales all velocities proportionally without changing the geometric location of <i>I</i>.</div>
                 </div>
 
                 <div class="icr-param-item">
                   <div class="icr-param-head">
                     <span class="icr-param-label-wrap">
-                      <label class="icr-param-label" for="slider-theta">Crank Angle <i>Î¸</i><sub>0</sub></label>
+                      <label class="icr-param-label" for="slider-theta">Crank Angle <i>θ</i><sub>0</sub></label>
                       <button type="button" class="icr-info-btn" aria-expanded="false" aria-controls="info-theta" aria-label="Info about Crank Angle">?</button>
                     </span>
-                    <span class="icr-param-value tabular-nums" id="val-theta">45.0Â°</span>
+                    <span class="icr-param-value tabular-nums" id="val-theta">45.0°</span>
                   </div>
                   <input class="icr-range" type="range" id="slider-theta" min="0" max="360" step="0.5" value="45.0" />
-                  <div id="info-theta" class="icr-param-info">Instantaneous crank angle (0Â°â€“360Â°). Scrub to 0Â°/180Â° for dead centres or 90Â°/270Â° for the parallel-ray singularity (<i>I</i> â†’ âˆž).</div>
+                  <div id="info-theta" class="icr-param-info">Instantaneous crank angle (0°–360°). Scrub to 0°/180° for dead centres or 90°/270° for the parallel-ray singularity (<i>I</i> → ∞).</div>
                 </div>
               </div>
             </div>
@@ -1758,7 +1707,7 @@
           </div>
           <div class="icr-footer-actions">
             <button type="button" class="icr-btn" id="btn-download-csv">Download CSV</button>
-            <button type="button" class="icr-btn icr-btn-primary" id="btn-go-calc">Calculations â†’</button>
+            <button type="button" class="icr-btn icr-btn-primary" id="btn-go-calc">Calculations →</button>
           </div>
         </footer>
       </div>
@@ -1782,14 +1731,14 @@
         <!-- Step-by-Step Visual Formula Derivations -->
         <div class="icr-section-divider" id="derivations-section">
           <h2 class="icr-h2">Step-by-Step Visual Formula Derivations</h2>
-          <span class="icr-eyebrow">DERIVATIONS // D1â€“D4</span>
+          <span class="icr-eyebrow">DERIVATIONS // D1–D4</span>
         </div>
 
         <div class="icr-accordion-list">
           <!-- D1 -->
           <div class="icr-accordion-item">
             <button type="button" class="icr-accordion-trigger" aria-expanded="true" aria-controls="deriv-d1">
-              <span>D1 â€” Slider Position (<i>x</i><sub>B</sub>) &amp; Connecting Rod Angle (<i>Ï†</i>)</span>
+              <span>D1 — Slider Position (<i>x</i><sub>B</sub>) &amp; Connecting Rod Angle (<i>φ</i>)</span>
               <span class="icr-accordion-icon" aria-hidden="true">+</span>
             </button>
             <div id="deriv-d1" class="icr-accordion-panel is-open">
@@ -1801,8 +1750,8 @@
                     <polyline points="116,138 116,128 126,128" stroke="var(--text-muted)" stroke-width="1.2" />
                     <line x1="48" y1="138" x2="126" y2="60" stroke="var(--text)" stroke-width="3.4" stroke-linecap="round" />
                     <line x1="126" y1="60" x2="312" y2="138" stroke="var(--text)" stroke-width="3" stroke-linecap="round" />
-                    <text x="64" y="172" fill="var(--text)" font-size="11" font-weight="600">r cos Î¸</text>
-                    <text x="196" y="172" fill="var(--text)" font-size="11" font-weight="600">l cos Ï†</text>
+                    <text x="64" y="172" fill="var(--text)" font-size="11" font-weight="600">r cos θ</text>
+                    <text x="196" y="172" fill="var(--text)" font-size="11" font-weight="600">l cos φ</text>
                     <text x="132" y="104" fill="var(--text)" font-size="11" font-weight="600">h</text>
                     <text x="72" y="90" fill="var(--text-muted)" font-size="11">r</text>
                     <text x="220" y="90" fill="var(--text-muted)" font-size="11">l</text>
@@ -1828,7 +1777,7 @@
           <!-- D2 -->
           <div class="icr-accordion-item">
             <button type="button" class="icr-accordion-trigger" aria-expanded="false" aria-controls="deriv-d2">
-              <span>D2 â€” Locating ICR Coordinates (<i>x</i><sub>I</sub>, <i>y</i><sub>I</sub>)</span>
+              <span>D2 — Locating ICR Coordinates (<i>x</i><sub>I</sub>, <i>y</i><sub>I</sub>)</span>
               <span class="icr-accordion-icon" aria-hidden="true">+</span>
             </button>
             <div id="deriv-d2" class="icr-accordion-panel">
@@ -1848,8 +1797,8 @@
                     <text x="116" y="105" fill="var(--text)" font-size="11" font-weight="700">A</text>
                     <text x="284" y="166" fill="var(--text)" font-size="11" font-weight="700">B</text>
                     <text x="302" y="36" fill="var(--text)" font-size="11" font-weight="700">I</text>
-                    <text x="164" y="166" fill="var(--text-muted)" font-size="11">xáµ¦</text>
-                    <text x="298" y="96" fill="var(--text-muted)" font-size="11">yáµ¢ = xáµ¦ tan Î¸</text>
+                    <text x="164" y="166" fill="var(--text-muted)" font-size="11">xᵦ</text>
+                    <text x="298" y="96" fill="var(--text-muted)" font-size="11">yᵢ = xᵦ tan θ</text>
                   </svg>
                   <figcaption class="icr-diagram-caption">Intersection of crank ray <i>OAI</i> and vertical ray <i>BI</i>.</figcaption>
                 </figure>
@@ -1866,7 +1815,7 @@
           <!-- D3 -->
           <div class="icr-accordion-item">
             <button type="button" class="icr-accordion-trigger" aria-expanded="false" aria-controls="deriv-d3">
-              <span>D3 â€” Angular Velocity (<i>Ï‰</i><sub>AB</sub>) via Rigid-Body ICR Law</span>
+              <span>D3 — Angular Velocity (<i>ω</i><sub>AB</sub>) via Rigid-Body ICR Law</span>
               <span class="icr-accordion-icon" aria-hidden="true">+</span>
             </button>
             <div id="deriv-d3" class="icr-accordion-panel">
@@ -1880,9 +1829,9 @@
                     <circle cx="108" cy="132" r="4" fill="var(--surface)" stroke="var(--text)" stroke-width="2" />
                     <circle cx="286" cy="150" r="4" fill="var(--surface)" stroke="var(--text)" stroke-width="2" />
                     <circle cx="286" cy="32" r="6" stroke="var(--text)" stroke-width="1.8" />
-                    <text x="60" y="92" fill="var(--text)" font-size="11" font-weight="700">vâ‚ = Ï‰r</text>
-                    <text x="172" y="80" fill="var(--text-muted)" font-size="11">IA = |OI âˆ’ r|</text>
-                    <text x="294" y="96" fill="var(--text-muted)" font-size="11">IB = |yáµ¢|</text>
+                    <text x="60" y="92" fill="var(--text)" font-size="11" font-weight="700">vₐ = ωr</text>
+                    <text x="172" y="80" fill="var(--text-muted)" font-size="11">IA = |OI − r|</text>
+                    <text x="294" y="96" fill="var(--text-muted)" font-size="11">IB = |yᵢ|</text>
                     <text x="298" y="36" fill="var(--text)" font-size="11" font-weight="700">I</text>
                   </svg>
                   <figcaption class="icr-diagram-caption">Connecting rod <i>AB</i> rotating instantaneously about <i>I</i> with radius <i>IA</i>.</figcaption>
@@ -1900,7 +1849,7 @@
           <!-- D4 -->
           <div class="icr-accordion-item">
             <button type="button" class="icr-accordion-trigger" aria-expanded="false" aria-controls="deriv-d4">
-              <span>D4 â€” Slider Velocity (<i>v</i><sub>B</sub>): ICR Method vs. Analytical Calculus</span>
+              <span>D4 — Slider Velocity (<i>v</i><sub>B</sub>): ICR Method vs. Analytical Calculus</span>
               <span class="icr-accordion-icon" aria-hidden="true">+</span>
             </button>
             <div id="deriv-d4" class="icr-accordion-panel">
@@ -1914,14 +1863,14 @@
                     <circle cx="110" cy="142" r="4" fill="var(--surface)" stroke="var(--text)" stroke-width="2" />
                     <line x1="110" y1="142" x2="48" y2="142" stroke="var(--text)" stroke-width="2.2" />
                     <polygon points="48,142 56,138 56,146" fill="var(--text)" />
-                    <text x="36" y="134" fill="var(--text)" font-size="11" font-weight="700">váµ¦ = Ï‰â‚áµ¦ yáµ¢</text>
+                    <text x="36" y="134" fill="var(--text)" font-size="11" font-weight="700">vᵦ = ωₐᵦ yᵢ</text>
 
-                    <text x="196" y="26" fill="var(--text-muted)" font-size="10" font-weight="600">CALCULUS dxáµ¦/dt</text>
+                    <text x="196" y="26" fill="var(--text-muted)" font-size="10" font-weight="600">CALCULUS dxᵦ/dt</text>
                     <line x1="202" y1="142" x2="338" y2="142" stroke="var(--text-muted)" stroke-width="1.4" />
                     <rect x="266" y="128" width="38" height="26" rx="4" fill="var(--surface)" stroke="var(--text)" stroke-width="2" />
                     <line x1="266" y1="112" x2="220" y2="112" stroke="var(--text)" stroke-width="2" />
                     <polygon points="220,112 228,108 228,116" fill="var(--text)" />
-                    <text x="218" y="102" fill="var(--text)" font-size="11" font-weight="700">dxáµ¦ / dt</text>
+                    <text x="218" y="102" fill="var(--text)" font-size="11" font-weight="700">dxᵦ / dt</text>
                   </svg>
                   <figcaption class="icr-diagram-caption">Exact equivalence between ICR rotation and time-differentiation of <i>x</i><sub>B</sub>.</figcaption>
                 </figure>
@@ -1937,7 +1886,7 @@
         </div>
 
         <div class="icr-calc-nav">
-          <button type="button" class="icr-btn" id="calc-back-sim">â† Back to Simulation</button>
+          <button type="button" class="icr-btn" id="calc-back-sim">← Back to Simulation</button>
           <button type="button" class="icr-btn" id="calc-back-home">Back to Home</button>
         </div>
       </div>
@@ -1954,7 +1903,7 @@
           <span class="icr-eyebrow">DATA EXPORT // UTF-8 BOM</span>
           <h2 id="csv-modal-title" class="icr-h2" style="margin-top: 4px;">Export Observations (.csv)</h2>
         </div>
-        <button type="button" id="csv-modal-close" class="icr-modal-close" aria-label="Close export modal">Close Ã—</button>
+        <button type="button" id="csv-modal-close" class="icr-modal-close" aria-label="Close export modal">Close ×</button>
       </div>
 
       <div class="icr-format-tabs" role="tablist" aria-label="CSV export format">
@@ -1974,7 +1923,7 @@
       <div id="csv-ready-section" style="display: flex; flex-direction: column; gap: var(--space-3);">
         <div class="icr-csv-meta-bar tabular-nums">
           <span>File: <strong id="csv-meta-filename">icr-slider-crank-report.csv</strong></span>
-          <span><strong id="csv-meta-count">0</strong> samples â€¢ <strong id="csv-meta-size">0.0 KB</strong></span>
+          <span><strong id="csv-meta-count">0</strong> samples • <strong id="csv-meta-size">0.0 KB</strong></span>
         </div>
 
         <div class="icr-preview-table-wrap">
@@ -2025,7 +1974,7 @@
 
     function fmtNum(val, decimals = 4) {
       const s = val.toFixed(decimals);
-      return s.startsWith('-') ? 'âˆ’' + s.slice(1) : s;
+      return s.startsWith('-') ? '−' + s.slice(1) : s;
     }
 
     /* -------------------------------------------------------------------------
@@ -2129,7 +2078,7 @@
     }
 
     /* -------------------------------------------------------------------------
-       3. GPU-SAFE 3D PENCIL DIAGRAM (THREE.JS â€” MONOCHROME LAMBERT + EDGES)
+       3. GPU-SAFE 3D PENCIL DIAGRAM (THREE.JS — MONOCHROME LAMBERT + EDGES)
        ------------------------------------------------------------------------- */
     const tier = detectQualityTier();
     let scene, camera, renderer, controls, resizeObserver;
@@ -2730,7 +2679,7 @@
       ctx.beginPath(); ctx.moveTo(pad + 6, oy); ctx.lineTo(W - pad - 6, oy); ctx.stroke();
       ctx.restore();
 
-      // Pillow-Block Bearing + 45Â° Ground Hatching at O
+      // Pillow-Block Bearing + 45° Ground Hatching at O
       ctx.save();
       ctx.fillStyle = c.surface;
       ctx.strokeStyle = c.ink;
@@ -2772,7 +2721,7 @@
         ctx.beginPath(); ctx.moveTo(hx, oy + 16); ctx.lineTo(hx - 5, oy + 22); ctx.stroke();
       }
 
-      // Angle Arcs Î¸ and Ï†
+      // Angle Arcs θ and φ
       ctx.save();
       ctx.strokeStyle = c.inkMuted;
       ctx.lineWidth = 1.1;
@@ -2837,8 +2786,8 @@
           ctx.setLineDash([]);
           ctx.fillStyle = c.ink;
           ctx.font = '700 10px "Space Grotesk", sans-serif';
-          ctx.fillText(rayYSign < 0 ? 'I â†’ +âˆž' : 'I â†’ âˆ’âˆž', Math.min(pBI.x + 6, boxR - 48), rayYSign < 0 ? boxT + 14 : boxB - 6);
-          offFrameText = nearSingular ? 'I â†’ âˆž (Parallel Rays)' : `I off-frame: yáµ¢ = ${fmtNum(d.yI, 2)} m`;
+          ctx.fillText(rayYSign < 0 ? 'I → +∞' : 'I → −∞', Math.min(pBI.x + 6, boxR - 48), rayYSign < 0 ? boxT + 14 : boxB - 6);
+          offFrameText = nearSingular ? 'I → ∞ (Parallel Rays)' : `I off-frame: yᵢ = ${fmtNum(d.yI, 2)} m`;
         }
         ctx.restore();
       }
@@ -2859,7 +2808,7 @@
       drawPencilLink(ox, oy, ax, ay, 8.5, 3.2);
       drawPencilLink(ax, ay, bx, by, 7.2, 2.6);
 
-      // 45Â° Cross-Hatched Chamfered Crosshead Slider B
+      // 45° Cross-Hatched Chamfered Crosshead Slider B
       ctx.save();
       ctx.fillStyle = experiment.options.pencilHatching && pencilCache2D.hatchPattern ? pencilCache2D.hatchPattern : c.surface;
       ctx.strokeStyle = c.ink;
@@ -2995,20 +2944,20 @@
       const badge = document.getElementById('sim-status-badge');
       badge.classList.toggle('is-running', experiment.state.running);
       document.getElementById('sim-status-text').textContent =
-        `${experiment.state.running ? 'RUNNING' : 'PAUSED'} â€¢ t = ${experiment.state.t.toFixed(2)} s`;
+        `${experiment.state.running ? 'RUNNING' : 'PAUSED'} • t = ${experiment.state.t.toFixed(2)} s`;
 
       document.getElementById('ro-time').textContent = experiment.state.t.toFixed(2);
       document.getElementById('ro-theta').textContent = d.thetaDeg.toFixed(1);
       document.getElementById('ro-phi').textContent = fmtNum(d.phiDeg, 1);
       document.getElementById('ro-vb').textContent = fmtNum(d.vB, 3);
-      document.getElementById('ro-vb-dir').textContent = Math.abs(d.vB) < 1e-4 ? 'Stop' : d.vB > 0 ? 'â†’' : 'â†';
-      document.getElementById('ro-icr').textContent = d.isSingular ? 'âˆž (Singular)' : `${fmtNum(d.xI, 2)}, ${fmtNum(d.yI, 2)}`;
+      document.getElementById('ro-vb-dir').textContent = Math.abs(d.vB) < 1e-4 ? 'Stop' : d.vB > 0 ? '→' : '←';
+      document.getElementById('ro-icr').textContent = d.isSingular ? '∞ (Singular)' : `${fmtNum(d.xI, 2)}, ${fmtNum(d.yI, 2)}`;
       document.getElementById('ro-wab').textContent = fmtNum(d.omegaAB, 3);
-      document.getElementById('ro-wab-dir').textContent = Math.abs(d.omegaAB) < 1e-4 ? 'Trans.' : d.omegaAB > 0 ? 'CCW â†º' : 'CW â†»';
+      document.getElementById('ro-wab-dir').textContent = Math.abs(d.omegaAB) < 1e-4 ? 'Trans.' : d.omegaAB > 0 ? 'CCW ↺' : 'CW ↻';
 
       if (experiment.state.running) {
         document.getElementById('slider-theta').value = d.thetaDeg.toFixed(1);
-        document.getElementById('val-theta').textContent = `${d.thetaDeg.toFixed(1)}Â°`;
+        document.getElementById('val-theta').textContent = `${d.thetaDeg.toFixed(1)}°`;
       }
     }
 
@@ -3021,9 +2970,9 @@
     }
 
     function formatErrHtml(err) {
-      if (err < 1e-12) return '<span class="icr-nowrap">&lt; 10<sup>âˆ’15</sup> m/s (Exact Match)</span>';
+      if (err < 1e-12) return '<span class="icr-nowrap">&lt; 10<sup>−15</sup> m/s (Exact Match)</span>';
       const [m, e] = err.toExponential(2).split('e');
-      return `<span class="icr-nowrap">${m} Ã— 10<sup>${e.replace('+', '')}</sup> m/s</span>`;
+      return `<span class="icr-nowrap">${m} × 10<sup>${e.replace('+', '')}</sup> m/s</span>`;
     }
 
     function renderCalculationsView() {
@@ -3033,13 +2982,13 @@
       document.getElementById('calc-param-pillbar').innerHTML =
         `<span class="icr-param-pill"><i>r</i> = ${r.toFixed(2)} m</span>` +
         `<span class="icr-param-pill"><i>l</i> = ${l.toFixed(2)} m</span>` +
-        `<span class="icr-param-pill"><i>Ï‰</i> = ${fmtNum(omega, 1)} rad/s</span>` +
-        `<span class="icr-param-pill"><i>Î¸</i> = ${d.thetaDeg.toFixed(1)}Â°</span>`;
+        `<span class="icr-param-pill"><i>ω</i> = ${fmtNum(omega, 1)} rad/s</span>` +
+        `<span class="icr-param-pill"><i>θ</i> = ${d.thetaDeg.toFixed(1)}°</span>`;
 
       const container = document.getElementById('calc-cards-container');
       container.innerHTML = '';
 
-      const vbBadge = Math.abs(d.vB) < 1e-4 ? 'Dead Centre' : d.vB > 0 ? 'â†’ Moving Right' : 'â† Moving Left';
+      const vbBadge = Math.abs(d.vB) < 1e-4 ? 'Dead Centre' : d.vB > 0 ? '→ Moving Right' : '← Moving Left';
       const wabBadge = Math.abs(d.omegaAB) < 1e-4 ? 'Pure Translation' : d.omegaAB > 0 ? 'CCW Rotation' : 'CW Rotation';
 
       const cards = [
@@ -3053,11 +3002,11 @@
         },
         {
           idx: '02',
-          title: 'Connecting Rod Angle (<i>Ï†</i>)',
+          title: 'Connecting Rod Angle (<i>φ</i>)',
           sym: String.raw`\phi = \arcsin\!\left(\frac{r}{l}\sin\theta\right)`,
           sub: String.raw`\phi = \arcsin\!\left(\frac{${r.toFixed(2)}}{${l.toFixed(2)}}\sin(${d.thetaDeg.toFixed(1)}^\circ)\right)`,
           badge: d.phiDeg >= 0 ? 'Above Axis' : 'Below Axis',
-          main: `<i>Ï†</i> = ${fmtNum(d.phiDeg, 2)}Â°  (${fmtNum(d.phi, 4)} rad)`
+          main: `<i>φ</i> = ${fmtNum(d.phiDeg, 2)}°  (${fmtNum(d.phi, 4)} rad)`
         },
         {
           idx: '03',
@@ -3066,20 +3015,20 @@
           sub: d.isSingular
             ? String.raw`\cos(${d.thetaDeg.toFixed(1)}^\circ) \approx 0 \implies \text{Parallel Rays } (I \to \infty)`
             : String.raw`\begin{aligned} x_I &= ${d.xB.toFixed(4)}\text{ m} \\ y_I &= ${d.xB.toFixed(4)}\tan(${d.thetaDeg.toFixed(1)}^\circ) \end{aligned}`,
-          badge: d.isSingular ? 'Singular (I â†’ âˆž)' : 'Finite ICR',
-          main: d.isSingular ? '<i>I</i> â†’ âˆž (Parallel Rays)' : `<i>x</i><sub>I</sub> = ${fmtNum(d.xI, 3)} m,  <i>y</i><sub>I</sub> = ${fmtNum(d.yI, 3)} m`
+          badge: d.isSingular ? 'Singular (I → ∞)' : 'Finite ICR',
+          main: d.isSingular ? '<i>I</i> → ∞ (Parallel Rays)' : `<i>x</i><sub>I</sub> = ${fmtNum(d.xI, 3)} m,  <i>y</i><sub>I</sub> = ${fmtNum(d.yI, 3)} m`
         },
         {
           idx: '04',
-          title: 'Angular Velocity of Connecting Rod (<i>Ï‰</i><sub>AB</sub>)',
+          title: 'Angular Velocity of Connecting Rod (<i>ω</i><sub>AB</sub>)',
           sym: String.raw`\omega_{AB} = -\frac{\omega r \cos\theta}{l \cos\phi}`,
           sub: String.raw`\omega_{AB} = -\frac{(${omega.toFixed(1)})(${r.toFixed(2)})\cos(${d.thetaDeg.toFixed(1)}^\circ)}{${l.toFixed(2)}\cos(${d.phiDeg.toFixed(2)}^\circ)}`,
           badge: wabBadge,
-          main: `<i>Ï‰</i><sub>AB</sub> = ${fmtNum(d.omegaAB, 4)} rad/s`
+          main: `<i>ω</i><sub>AB</sub> = ${fmtNum(d.omegaAB, 4)} rad/s`
         },
         {
           idx: '05',
-          title: 'Slider Linear Velocity (<i>v</i><sub>B</sub> â€” ICR vs Analytical)',
+          title: 'Slider Linear Velocity (<i>v</i><sub>B</sub> — ICR vs Analytical)',
           sym: String.raw`\begin{aligned} v_{B,\text{ICR}} &= \omega_{AB} \cdot y_I \\ v_{B,\text{ana}} &= -\omega r\!\left(\sin\theta + \frac{r\sin\theta\cos\theta}{l\cos\phi}\right) \end{aligned}`,
           sub: d.isSingular
             ? String.raw`v_B = -\omega r \sin(${d.thetaDeg.toFixed(1)}^\circ) = ${d.vB.toFixed(4)}\text{ m/s}`
@@ -3099,7 +3048,7 @@
           badge: 'Exact Match',
           main: `<i>v</i><sub>A</sub> = ${fmtNum(d.vA, 4)} m/s`,
           verifyLeft: d.isSingular ? 'Pin Distances' : 'Ratio <i>v</i><sub>A</sub> / <i>IA</i>',
-          verifyRight: d.isSingular ? '<i>IA</i>, <i>IB</i> â†’ âˆž' : `<span class="icr-nowrap">${(d.vA / d.rIA).toFixed(4)} rad/s = |<i>Ï‰</i><sub>AB</sub>|</span>`
+          verifyRight: d.isSingular ? '<i>IA</i>, <i>IB</i> → ∞' : `<span class="icr-nowrap">${(d.vA / d.rIA).toFixed(4)} rad/s = |<i>ω</i><sub>AB</sub>|</span>`
         }
       ];
 
@@ -3165,22 +3114,22 @@
       const tSpan = obs.length ? (obs[obs.length - 1].t - obs[0].t).toFixed(2) : '0.00';
 
       return [
-        toCsvLine(['MECHANICS LAB â€” EXPERIMENT 10']),
-        toCsvLine(['Title', 'Determination of ICR â€” Slider-Crank Mechanism']),
+        toCsvLine(['MECHANICS LAB — EXPERIMENT 10']),
+        toCsvLine(['Title', 'Determination of ICR — Slider-Crank Mechanism']),
         toCsvLine(['Export Timestamp', new Date().toLocaleString()]),
         '',
         toCsvLine(['APPARATUS PARAMETERS']),
         toCsvLine(['Parameter', 'Symbol', 'Value', 'Unit']),
         toCsvLine(['Crank Length', 'r', r.toFixed(3), 'm']),
         toCsvLine(['Connecting Rod Length', 'l', l.toFixed(3), 'm']),
-        toCsvLine(['Crank Angular Velocity', 'Ï‰', omega.toFixed(2), 'rad/s']),
-        toCsvLine(['Fixed Timestep', 'Î”t', '1/120', 's']),
+        toCsvLine(['Crank Angular Velocity', 'ω', omega.toFixed(2), 'rad/s']),
+        toCsvLine(['Fixed Timestep', 'Δt', '1/120', 's']),
         '',
         toCsvLine(['KINEMATIC SUMMARY KPIs']),
         toCsvLine(['Total Samples', obs.length, 'rows']),
         toCsvLine(['Time Span', tSpan, 's']),
         toCsvLine(['Peak |v_B|', maxVB.toFixed(4), 'm/s']),
-        toCsvLine(['Peak |Ï‰_AB|', maxWab.toFixed(4), 'rad/s']),
+        toCsvLine(['Peak |ω_AB|', maxWab.toFixed(4), 'rad/s']),
         toCsvLine(['Max Analytical Discrepancy', maxErr.toExponential(2), 'm/s']),
         '',
         toCsvLine(['TIME-SERIES OBSERVATIONS']),
@@ -3214,11 +3163,11 @@
       const tbl = document.getElementById('csv-preview-table');
       const previewRows = experiment.observations.slice(0, 12);
       tbl.innerHTML =
-        `<thead><tr><th>t (s)</th><th>Î¸ (Â°)</th><th>Ï† (Â°)</th><th>x<sub>B</sub> (m)</th><th>v<sub>B</sub> (m/s)</th><th>Ï‰<sub>AB</sub></th><th>y<sub>I</sub> (m)</th><th>Status</th></tr></thead>` +
+        `<thead><tr><th>t (s)</th><th>θ (°)</th><th>φ (°)</th><th>x<sub>B</sub> (m)</th><th>v<sub>B</sub> (m/s)</th><th>ω<sub>AB</sub></th><th>y<sub>I</sub> (m)</th><th>Status</th></tr></thead>` +
         `<tbody>${previewRows.map((o) =>
           `<tr><td>${o.t.toFixed(2)}</td><td>${o.thetaDeg.toFixed(1)}</td><td>${o.phiDeg.toFixed(1)}</td>` +
           `<td>${o.xB.toFixed(3)}</td><td>${o.vB_ana.toFixed(3)}</td><td>${o.omegaAB.toFixed(3)}</td>` +
-          `<td>${o.yI === null ? 'â€”' : o.yI.toFixed(3)}</td><td>${o.isSingular ? 'SINGULAR' : 'FINITE'}</td></tr>`
+          `<td>${o.yI === null ? '—' : o.yI.toFixed(3)}</td><td>${o.isSingular ? 'SINGULAR' : 'FINITE'}</td></tr>`
         ).join('')}</tbody>`;
 
       const directLink = document.getElementById('btn-tier2-direct');
@@ -3292,8 +3241,8 @@
       document.getElementById('slot-2d').classList.toggle('is-hidden', mode === '3d');
       document.getElementById('hud-hint').textContent =
         mode === '2d'
-          ? '2D Orthographic CAD Blueprint â€¢ Locked physical envelope'
-          : 'Drag to orbit â€¢ Scroll/Pinch to zoom â€¢ Right-drag to pan';
+          ? '2D Orthographic CAD Blueprint • Locked physical envelope'
+          : 'Drag to orbit • Scroll/Pinch to zoom • Right-drag to pan';
       document.getElementById('hud-caption').textContent =
         mode === '2d'
           ? '2D Technical Pencil Drafting'
@@ -3350,7 +3299,7 @@
         { id: 'tog-vel', key: 'showVectors', label: 'Velocity Vectors', checked: true },
         { id: 'tog-grid', key: 'showGrid', label: 'Drafting Grid', checked: true },
         { id: 'tog-hatch', key: 'pencilHatching', label: 'Pencil Hatching', checked: true },
-        { id: 'tog-slow', key: 'slowMo', label: '0.5Ã— Slow-Mo', checked: false }
+        { id: 'tog-slow', key: 'slowMo', label: '0.5× Slow-Mo', checked: false }
       ];
       const wrap = document.getElementById('display-toggles-container');
       wrap.innerHTML = items.map((it) =>
@@ -3431,8 +3380,8 @@
           btn.classList.add('is-selected');
           const fb = document.getElementById('theory-pred-feedback');
           fb.innerHTML = btn.dataset.pred === 'b'
-            ? '<strong>Correct!</strong> At <i>Î¸</i> = 90Â°, crank <i>OA</i> is vertical, so both perpendicular rays are parallel. Thus <i>I</i> â†’ âˆž and <i>Ï‰</i><sub>AB</sub> = 0 (pure instantaneous translation at <i>v</i><sub>B</sub> = âˆ’<i>Ï‰r</i>).'
-            : '<strong>Not quite.</strong> At <i>Î¸</i> = 90Â°, crank <i>OA</i> points straight up, making both perpendiculars vertical and parallel. Therefore <i>I</i> â†’ âˆž and <i>Ï‰</i><sub>AB</sub> = 0. Try scrubbing <i>Î¸</i> to 90Â° in Simulation!';
+            ? '<strong>Correct!</strong> At <i>θ</i> = 90°, crank <i>OA</i> is vertical, so both perpendicular rays are parallel. Thus <i>I</i> → ∞ and <i>ω</i><sub>AB</sub> = 0 (pure instantaneous translation at <i>v</i><sub>B</sub> = −<i>ωr</i>).'
+            : '<strong>Not quite.</strong> At <i>θ</i> = 90°, crank <i>OA</i> points straight up, making both perpendiculars vertical and parallel. Therefore <i>I</i> → ∞ and <i>ω</i><sub>AB</sub> = 0. Try scrubbing <i>θ</i> to 90° in Simulation!';
           fb.classList.add('is-visible');
         });
       });
@@ -3474,7 +3423,7 @@
         document.getElementById('sample-counter').textContent = 'Recorded samples: 0';
         document.getElementById('csv-feedback').textContent = '';
         document.getElementById('slider-theta').value = experiment.parameters.thetaInitDeg;
-        document.getElementById('val-theta').textContent = `${experiment.parameters.thetaInitDeg.toFixed(1)}Â°`;
+        document.getElementById('val-theta').textContent = `${experiment.parameters.thetaInitDeg.toFixed(1)}°`;
         computeKinematics(rad);
         update3DScene();
         updateReadoutsUI();
@@ -3515,7 +3464,7 @@
         experiment.state.prevTheta = rad;
         experiment.state.currTheta = rad;
         experiment.state.renderTheta = rad;
-        document.getElementById('val-theta').textContent = `${deg.toFixed(1)}Â°`;
+        document.getElementById('val-theta').textContent = `${deg.toFixed(1)}°`;
         computeKinematics(rad);
         update3DScene();
         updateReadoutsUI();
@@ -3526,7 +3475,7 @@
       document.getElementById('btn-log-point').addEventListener('click', () => {
         computeKinematics(experiment.state.currTheta);
         recordObservation();
-        document.getElementById('csv-feedback').textContent = `Logged sample #${experiment.observations.length} at Î¸ = ${experiment.derived.thetaDeg.toFixed(1)}Â°.`;
+        document.getElementById('csv-feedback').textContent = `Logged sample #${experiment.observations.length} at θ = ${experiment.derived.thetaDeg.toFixed(1)}°.`;
       });
       document.getElementById('btn-download-csv').addEventListener('click', openCsvModal);
       document.getElementById('csv-modal-close').addEventListener('click', closeCsvModal);
@@ -3581,7 +3530,7 @@
             statusEl.textContent = 'Shared CSV text.';
           }
         } catch (err) {
-          if (err && err.name !== 'AbortError') statusEl.textContent = 'Share unavailable â€” use Direct Link or Copy.';
+          if (err && err.name !== 'AbortError') statusEl.textContent = 'Share unavailable — use Direct Link or Copy.';
         }
       });
 
@@ -3594,7 +3543,7 @@
       document.getElementById('btn-tier4-copy-tsv').addEventListener('click', () => {
         const tsv = generateCsvContent(activeCsvMode).replace(/,/g, '\t');
         document.getElementById('csv-modal-status').textContent = copyTextFallback(tsv)
-          ? 'Copied tab-separated table â€” paste directly into Excel or Google Sheets.'
+          ? 'Copied tab-separated table — paste directly into Excel or Google Sheets.'
           : 'Copy failed.';
       });
 
@@ -3628,32 +3577,28 @@
       requestAnimationFrame(animate);
     }
 
-    /* OriginButton radial fill + InlineSlider live --p progress (ASSETS/components) */
-    function updateIcrRangeFill(el) {
+        function updateIcrRangeFill(el) {
       const min = parseFloat(el.min || '0');
       const max = parseFloat(el.max || '100');
       const val = parseFloat(el.value || '0');
       const pct = max > min ? ((val - min) / (max - min)) * 100 : 0;
-      el.style.setProperty('--p', `${Math.max(0, Math.min(100, pct))}%`);
+      el.style.setProperty('--p', Math.max(0, Math.min(100, pct)) + '%');
     }
-    document.querySelectorAll('.icr-range').forEach(updateIcrRangeFill);
+    const syncAllIcrRanges = () => document.querySelectorAll('.icr-range').forEach(updateIcrRangeFill);
+    syncAllIcrRanges();
     document.addEventListener('input', (e) => {
       if (e.target && e.target.classList && e.target.classList.contains('icr-range')) updateIcrRangeFill(e.target);
     });
+    setInterval(syncAllIcrRanges, 180);
     ['pointerenter', 'pointerdown'].forEach((evt) => {
       document.addEventListener(evt, (e) => {
         const b = e.target.closest && e.target.closest('.icr-btn');
         if (!b) return;
-        const r = b.getBoundingClientRect();
-        const x = e.clientX - r.left;
-        const y = e.clientY - r.top;
+        const r = b.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
         const d = Math.ceil(2 * Math.max(Math.hypot(x, y), Math.hypot(r.width - x, y), Math.hypot(x, r.height - y), Math.hypot(r.width - x, r.height - y)));
-        b.style.setProperty('--ox', `${x}px`);
-        b.style.setProperty('--oy', `${y}px`);
-        b.style.setProperty('--od', `${d}px`);
+        b.style.setProperty('--ox', x + 'px'); b.style.setProperty('--oy', y + 'px'); b.style.setProperty('--od', d + 'px');
       }, true);
     });
-
     window.addEventListener('load', initApp);
   </script>
 </body>

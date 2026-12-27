@@ -1149,7 +1149,9 @@
         scroll-behavior: auto !important;
       }
     }
-  </style>
+  @media (max-width: 420px) { .nav-right { flex-wrap: wrap; row-gap: 6px; } }
+@media (min-width: 960px) { .sim-footer { padding-bottom: max(var(--space-3), env(safe-area-inset-bottom, 0px)); } }
+</style>
 </head>
 <body>
 

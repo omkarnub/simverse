@@ -2073,7 +2073,7 @@
     window.addEventListener("load", () => {
       renderStaticFormulas();
       syncPillInstant();
-      if (!menuTimeline && window.gsap) menuTimeline = buildMenuTimeline();
+      if (!menuTimeline && window.gsap && typeof buildMenuTimeline === 'function') menuTimeline = buildMenuTimeline();
     });
 
     if (!REDUCE_MOTION && TIER_NAME !== "low") {
