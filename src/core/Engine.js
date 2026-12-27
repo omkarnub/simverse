@@ -20,6 +20,8 @@ const PhotographicGradeShader = {
     saturation: { value: 1.14 },
     contrast: { value: 1.07 },
     blackLift: { value: -0.008 },
+    uFocusBlur: { value: 0.0 },
+    uFocusCenter: { value: new THREE.Vector2(0.46, 0.48) },
   },
   vertexShader: `
     varying vec2 vUv;
@@ -36,6 +38,8 @@ const PhotographicGradeShader = {
     uniform float saturation;
     uniform float contrast;
     uniform float blackLift;
+    uniform float uFocusBlur;
+    uniform vec2 uFocusCenter;
     varying vec2 vUv;
 
     float hash(vec2 p) {
@@ -44,9 +48,38 @@ const PhotographicGradeShader = {
       return fract((p3.x + p3.y) * p3.z);
     }
 
+    vec3 sampleSoftFocus(sampler2D tex, vec2 uv, float blurAmt, vec2 center) {
+      vec2 d = (uv - center) * vec2(1.0, 1.32);
+      float dist = length(d);
+      float mask = smoothstep(0.19, 0.72, dist) * blurAmt;
+      if (mask < 0.001) return texture2D(tex, uv).rgb;
+      float r1 = mask * 0.0046;
+      float r2 = mask * 0.0092;
+      vec2 asp = vec2(1.0, 1.48);
+      vec3 acc = texture2D(tex, uv).rgb * 0.16;
+      // Inner 6-tap ring
+      acc += texture2D(tex, clamp(uv + vec2( 1.000,  0.000) * r1 * asp, 0.0, 1.0)).rgb * 0.08;
+      acc += texture2D(tex, clamp(uv + vec2( 0.500,  0.866) * r1 * asp, 0.0, 1.0)).rgb * 0.08;
+      acc += texture2D(tex, clamp(uv + vec2(-0.500,  0.866) * r1 * asp, 0.0, 1.0)).rgb * 0.08;
+      acc += texture2D(tex, clamp(uv + vec2(-1.000,  0.000) * r1 * asp, 0.0, 1.0)).rgb * 0.08;
+      acc += texture2D(tex, clamp(uv + vec2(-0.500, -0.866) * r1 * asp, 0.0, 1.0)).rgb * 0.08;
+      acc += texture2D(tex, clamp(uv + vec2( 0.500, -0.866) * r1 * asp, 0.0, 1.0)).rgb * 0.08;
+      // Outer 6-tap ring rotated 30 deg for smooth circular bokeh
+      acc += texture2D(tex, clamp(uv + vec2( 0.866,  0.500) * r2 * asp, 0.0, 1.0)).rgb * 0.06;
+      acc += texture2D(tex, clamp(uv + vec2( 0.000,  1.000) * r2 * asp, 0.0, 1.0)).rgb * 0.06;
+      acc += texture2D(tex, clamp(uv + vec2(-0.866,  0.500) * r2 * asp, 0.0, 1.0)).rgb * 0.06;
+      acc += texture2D(tex, clamp(uv + vec2(-0.866, -0.500) * r2 * asp, 0.0, 1.0)).rgb * 0.06;
+      acc += texture2D(tex, clamp(uv + vec2( 0.000, -1.000) * r2 * asp, 0.0, 1.0)).rgb * 0.06;
+      acc += texture2D(tex, clamp(uv + vec2( 0.866, -0.500) * r2 * asp, 0.0, 1.0)).rgb * 0.06;
+      return acc;
+    }
+
     void main() {
       vec4 texel = texture2D(tDiffuse, vUv);
-      vec3 col = max(texel.rgb, vec3(0.0));
+      vec3 col = uFocusBlur > 0.001
+        ? sampleSoftFocus(tDiffuse, vUv, uFocusBlur, uFocusCenter)
+        : texel.rgb;
+      col = max(col, vec3(0.0));
       col = max((col - 0.18) * contrast + 0.18 + blackLift, vec3(0.0));
       float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
       col = mix(vec3(luma), col, saturation);
@@ -107,9 +140,12 @@ const HighPhotographicShader = {
     veilingGlare: { value: 0.0 },
     glareColor: { value: new THREE.Color(0xfff1dc) },
     sensorNoise: { value: 0.0038 },
-    vignetteDarkness: { value: 0.06 },
-    saturation: { value: 1.12 },
-    contrast: { value: 1.08 },
+    vignetteDarkness: { value: 0.065 },
+    saturation: { value: 1.10 },
+    vibrance: { value: 0.14 },
+    contrast: { value: 1.10 },
+    uFocusBlur: { value: 0.0 },
+    uFocusCenter: { value: new THREE.Vector2(0.46, 0.48) },
   },
   vertexShader: `
     varying vec2 vUv;
@@ -127,13 +163,42 @@ const HighPhotographicShader = {
     uniform float sensorNoise;
     uniform float vignetteDarkness;
     uniform float saturation;
+    uniform float vibrance;
     uniform float contrast;
+    uniform float uFocusBlur;
+    uniform vec2 uFocusCenter;
     varying vec2 vUv;
 
     float hash12(vec2 p) {
       vec3 p3 = fract(vec3(p.xyx) * 0.1031);
       p3 += dot(p3, p3.yzx + 33.33);
       return fract((p3.x + p3.y) * p3.z);
+    }
+
+    vec3 sampleSoftFocus(sampler2D tex, vec2 uv, float blurAmt, vec2 center) {
+      vec2 d = (uv - center) * vec2(1.0, 1.32);
+      float dist = length(d);
+      float mask = smoothstep(0.19, 0.72, dist) * blurAmt;
+      if (mask < 0.001) return texture2D(tex, uv).rgb;
+      float r1 = mask * 0.0046;
+      float r2 = mask * 0.0092;
+      vec2 asp = vec2(1.0, 1.48);
+      vec3 acc = texture2D(tex, uv).rgb * 0.16;
+      // Inner 6-tap ring
+      acc += texture2D(tex, clamp(uv + vec2( 1.000,  0.000) * r1 * asp, 0.0, 1.0)).rgb * 0.08;
+      acc += texture2D(tex, clamp(uv + vec2( 0.500,  0.866) * r1 * asp, 0.0, 1.0)).rgb * 0.08;
+      acc += texture2D(tex, clamp(uv + vec2(-0.500,  0.866) * r1 * asp, 0.0, 1.0)).rgb * 0.08;
+      acc += texture2D(tex, clamp(uv + vec2(-1.000,  0.000) * r1 * asp, 0.0, 1.0)).rgb * 0.08;
+      acc += texture2D(tex, clamp(uv + vec2(-0.500, -0.866) * r1 * asp, 0.0, 1.0)).rgb * 0.08;
+      acc += texture2D(tex, clamp(uv + vec2( 0.500, -0.866) * r1 * asp, 0.0, 1.0)).rgb * 0.08;
+      // Outer 6-tap ring rotated 30 deg for smooth circular bokeh
+      acc += texture2D(tex, clamp(uv + vec2( 0.866,  0.500) * r2 * asp, 0.0, 1.0)).rgb * 0.06;
+      acc += texture2D(tex, clamp(uv + vec2( 0.000,  1.000) * r2 * asp, 0.0, 1.0)).rgb * 0.06;
+      acc += texture2D(tex, clamp(uv + vec2(-0.866,  0.500) * r2 * asp, 0.0, 1.0)).rgb * 0.06;
+      acc += texture2D(tex, clamp(uv + vec2(-0.866, -0.500) * r2 * asp, 0.0, 1.0)).rgb * 0.06;
+      acc += texture2D(tex, clamp(uv + vec2( 0.000, -1.000) * r2 * asp, 0.0, 1.0)).rgb * 0.06;
+      acc += texture2D(tex, clamp(uv + vec2( 0.866, -0.500) * r2 * asp, 0.0, 1.0)).rgb * 0.06;
+      return acc;
     }
 
     void main() {
@@ -143,7 +208,9 @@ const HighPhotographicShader = {
       vec2 caOffset = centered * (r2 * caAmount * 4.0);
       vec4 baseTex = texture2D(tDiffuse, vUv);
       vec3 col;
-      if (caAmount > 0.00001 && r2 > 0.02) {
+      if (uFocusBlur > 0.001) {
+        col = sampleSoftFocus(tDiffuse, vUv, uFocusBlur, uFocusCenter);
+      } else if (caAmount > 0.00001 && r2 > 0.02) {
         col.r = texture2D(tDiffuse, clamp(vUv + caOffset, 0.0, 1.0)).r;
         col.g = baseTex.g;
         col.b = texture2D(tDiffuse, clamp(vUv - caOffset, 0.0, 1.0)).b;
@@ -160,11 +227,18 @@ const HighPhotographicShader = {
       col = max((col - 0.18) * contrast + 0.18, vec3(0.0));
 
       float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
-      col = mix(vec3(luma), col, saturation);
+      // Filmic vibrance: lifts muted mid-chroma wood, brass & foliage without clipping bright highlights
+      float maxC = max(col.r, max(col.g, col.b));
+      float minC = min(col.r, min(col.g, col.b));
+      float chroma = maxC - minC;
+      float vibAmt = vibrance * (1.0 - clamp(chroma * 1.4, 0.0, 1.0)) * (1.0 - smoothstep(0.68, 0.96, luma));
+      col = mix(vec3(luma), col, saturation + vibAmt);
 
-      // Gate 7: Gentle sunlit warmth in highlights without artificially lifting shadow blacks
+      // Subtle architectural split-tone: sunlit warmth in highlights + crisp cool depth in deep shadows
       float hiMask = smoothstep(0.42, 0.90, luma);
-      col += vec3(0.008, 0.003, -0.005) * hiMask;
+      float shMask = (1.0 - smoothstep(0.04, 0.34, luma)) * smoothstep(0.005, 0.04, luma);
+      col += vec3(0.009, 0.0035, -0.005) * hiMask;
+      col += vec3(-0.004, 0.001, 0.007) * shMask;
       col = max(col, vec3(0.0));
 
       vec2 vigUv = centered * 1.08;
@@ -347,9 +421,9 @@ export class Engine {
     this.highGtaoPass = new GTAOPass(this.scene, this.camera, Math.floor(w * dpr), Math.floor(h * dpr));
     this.highGtaoPass.output = GTAOPass.OUTPUT.Default;
     this.highGtaoPass.updateGtaoMaterial({
-      radius: 0.24,
-      distanceExponent: 2.2,
-      thickness: 0.42,
+      radius: 0.28,
+      distanceExponent: 2.1,
+      thickness: 0.48,
       scale: 1.0,
       samples: 16,
     });
@@ -362,7 +436,7 @@ export class Engine {
       rings: 2,
       samples: 12,
     });
-    this.highGtaoPass.blendIntensity = 0.28;
+    this.highGtaoPass.blendIntensity = 0.38;
     this.highGtaoPass.enabled = !!this.quality.ao;
 
     // 3. Restrained highlight-only Bloom (only genuine overexposed windows/tubes)
@@ -438,7 +512,22 @@ export class Engine {
     this.bloomPass.threshold = threshold;
   }
 
-  updateOptics(_focusDistance, dt, elapsed) {
+  updateOptics(_focusDistance, dt, elapsed, targetFocusBlur = 0.0, focusCenterUv = null) {
+    // Smooth subtle radial lens focus blur around the active project desk (Standard & High modes)
+    this._currentFocusBlur = this._currentFocusBlur ?? 0.0;
+    const blurLerp = 1.0 - Math.exp(-dt * 4.5);
+    this._currentFocusBlur += (targetFocusBlur - this._currentFocusBlur) * blurLerp;
+    if (this._currentFocusBlur < 0.002) this._currentFocusBlur = 0.0;
+
+    if (this.gradePass) {
+      this.gradePass.uniforms.uFocusBlur.value = this._currentFocusBlur;
+      if (focusCenterUv) this.gradePass.uniforms.uFocusCenter.value.copy(focusCenterUv);
+    }
+    if (this.highGradePass) {
+      this.highGradePass.uniforms.uFocusBlur.value = this._currentFocusBlur;
+      if (focusCenterUv) this.highGradePass.uniforms.uFocusCenter.value.copy(focusCenterUv);
+    }
+
     if (this.quality.id !== 'high') return;
 
     this.emaFrameMs = this.emaFrameMs * 0.92 + dt * 1000.0 * 0.08;

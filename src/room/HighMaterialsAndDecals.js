@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { ROOM, DESK_COLS, DESK_ROWS } from '../config/room.js';
+import { ROOM, DESK_COLS, DESK_ROWS, getDeskPosition } from '../config/room.js';
+import { SIMS } from '../config/sims.js';
 
 function mulberry32(seed) {
   let a = seed >>> 0;
@@ -55,6 +56,52 @@ export class HighMaterialsAndDecals {
   _trackTex(tex) {
     if (tex) this._textures.push(tex);
     return tex;
+  }
+
+  _createContactAoPadTexture(innerAlpha = 0.56) {
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 256;
+    const ctx = c.getContext('2d');
+    ctx.clearRect(0, 0, 256, 256);
+
+    const g = ctx.createRadialGradient(128, 128, 18, 128, 128, 120);
+    g.addColorStop(0.0, `rgba(10, 7, 4, ${innerAlpha})`);
+    g.addColorStop(0.45, `rgba(12, 8, 5, ${(innerAlpha * 0.62).toFixed(3)})`);
+    g.addColorStop(0.78, `rgba(14, 10, 6, ${(innerAlpha * 0.22).toFixed(3)})`);
+    g.addColorStop(1.0, 'rgba(14, 10, 6, 0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 256, 256);
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.needsUpdate = true;
+    return this._trackTex(tex);
+  }
+
+  _createChalkSpillTexture() {
+    const rand = this._rand;
+    const c = document.createElement('canvas');
+    c.width = 512;
+    c.height = 128;
+    const ctx = c.getContext('2d');
+    ctx.clearRect(0, 0, 512, 128);
+    for (let i = 0; i < 140; i++) {
+      const x = 24 + rand() * 464;
+      const y = 16 + rand() * 88;
+      const r = 4 + rand() * 18;
+      const g = ctx.createRadialGradient(x, y, 0.5, x, y, r);
+      g.addColorStop(0, `rgba(235, 232, 224, ${(0.04 + rand() * 0.08).toFixed(3)})`);
+      g.addColorStop(1, 'rgba(235, 232, 224, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.needsUpdate = true;
+    return this._trackTex(tex);
   }
 
   _createGrimeStripTexture(invert = false) {
@@ -505,6 +552,86 @@ export class HighMaterialsAndDecals {
     this.group.add(chairInst);
     this.group.add(deskInst);
 
+
+    // 5. GPU-instanced grounded Contact AO shadows under all 16 student desks + teacher podium
+    const deskAoGeo = new THREE.PlaneGeometry(0.92, 0.72);
+    deskAoGeo.rotateX(-Math.PI / 2);
+    const deskAoMat = new THREE.MeshBasicMaterial({
+      map: this._createContactAoPadTexture(0.54),
+      transparent: true,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    });
+    const deskAoInst = new THREE.InstancedMesh(deskAoGeo, deskAoMat, totalDesks);
+    deskAoInst.name = 'HighDeskContactAO';
+    let aoIdx = 0;
+    for (let r = 0; r < DESK_ROWS.length; r++) {
+      for (let c = 0; c < DESK_COLS.length; c++) {
+        dummy.position.set(DESK_COLS[c], 0.0025, DESK_ROWS[r] + 0.05);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        deskAoInst.setMatrixAt(aoIdx++, dummy.matrix);
+      }
+    }
+    deskAoInst.instanceMatrix.needsUpdate = true;
+    this.group.add(deskAoInst);
+
+    // Teacher's podium grounded Contact AO shadow on the wooden stage
+    const podiumAo = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.42, 0.92),
+      deskAoMat
+    );
+    podiumAo.rotation.x = -Math.PI / 2;
+    podiumAo.position.set(0.0, stageH + 0.003, -3.72);
+    this.group.add(podiumAo);
+
+    // 6. GPU-instanced Tabletop Contact AO pads directly beneath all 9 machined lab apparatus
+    const appAoGeo = new THREE.PlaneGeometry(0.46, 0.34);
+    appAoGeo.rotateX(-Math.PI / 2);
+    const appAoMat = new THREE.MeshBasicMaterial({
+      map: this._createContactAoPadTexture(0.48),
+      transparent: true,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -4,
+      polygonOffsetUnits: -4,
+    });
+    const appAoInst = new THREE.InstancedMesh(appAoGeo, appAoMat, SIMS.length);
+    appAoInst.name = 'HighApparatusContactAO';
+    SIMS.forEach((sim, i) => {
+      const [dx, dz] = getDeskPosition(sim.deskRow, sim.deskCol);
+      dummy.position.set(dx, deskHeight + 0.0075, dz);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      appAoInst.setMatrixAt(i, dummy.matrix);
+    });
+    appAoInst.instanceMatrix.needsUpdate = true;
+    this.group.add(appAoInst);
+
+    // 7. Faint chalk-tray floor dust spill along the front stage below the greenboard (greenboard stays 100% clean)
+    const chalkSpill = new THREE.Mesh(
+      new THREE.PlaneGeometry(3.8, 0.55),
+      new THREE.MeshStandardMaterial({
+        map: this._createChalkSpillTexture(),
+        transparent: true,
+        depthWrite: false,
+        roughness: 0.98,
+        metalness: 0.0,
+        envMapIntensity: 0.04,
+        polygonOffset: true,
+        polygonOffsetFactor: -3,
+        polygonOffsetUnits: -3,
+      })
+    );
+    chalkSpill.rotation.x = -Math.PI / 2;
+    chalkSpill.position.set(0, stageH + 0.0035, -halfL + 0.46);
+    chalkSpill.receiveShadow = true;
+    this.group.add(chalkSpill);
+
     this._stats.chairScuffInstances = totalDesks;
     this._stats.deskWearInstances = totalDesks;
   }
@@ -561,6 +688,7 @@ export class HighMaterialsAndDecals {
       const objName = (obj.name || '').toLowerCase();
       const inWindows = this._hasAncestorName(obj, 'windowsandsky');
       const inFurniture = this._hasAncestorName(obj, 'classroomfurniture');
+      const inLabStations = this._hasAncestorName(obj, 'labstations');
 
       mats.forEach((mat) => {
         if (!mat || !mat.isMeshStandardMaterial) return;
@@ -586,6 +714,16 @@ export class HighMaterialsAndDecals {
             mat.sheenRoughness = 0.7;
           }
           mat.roughness = 0.92;
+          mat.needsUpdate = true;
+          upgradedCount++;
+          return;
+        }
+
+        // 4. Machined Lab Apparatus: crisp studio metallic reflections on brass/steel/iron instruments
+        if (inLabStations && mat.metalness >= 0.45) {
+          this._saveIfNeeded(mat);
+          mat.envMapIntensity = Math.max(mat.envMapIntensity ?? 1.0, 1.32);
+          mat.roughness = Math.max(0.16, (mat.roughness ?? 0.32) * 0.88);
           mat.needsUpdate = true;
           upgradedCount++;
           return;

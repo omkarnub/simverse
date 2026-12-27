@@ -771,10 +771,10 @@ export function buildLabStations(scene) {
       });
     }
 
-    // Invisible click hitbox covering the desk station cleanly
-    const hitGeo = new THREE.BoxGeometry(0.60, 0.34, 0.44);
+    // Generous invisible click hitbox covering the full tabletop apparatus from any classroom angle
+    const hitGeo = new THREE.BoxGeometry(0.68, 0.42, 0.50);
     const hitMesh = new THREE.Mesh(hitGeo, new THREE.MeshBasicMaterial({ visible: false }));
-    hitMesh.position.y = 0.16;
+    hitMesh.position.y = 0.20;
     hitMesh.userData = { simId: sim.id, isInteractive: true };
     station.add(hitMesh);
 
@@ -782,8 +782,8 @@ export function buildLabStations(scene) {
       sim,
       station,
       hitMesh,
-      focusPos: [dx + 0.08, deskTopY + 0.27, dz + 0.46],
-      focusTarget: [dx, deskTopY + 0.095, dz],
+      focusPos: [Math.min(dx + 0.42, 3.68), deskTopY + 0.28, Math.min(dz + 0.70, 4.22)],
+      focusTarget: [dx - 0.08, deskTopY + 0.11, dz - 0.04],
     });
 
     group.add(station);

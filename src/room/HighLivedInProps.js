@@ -811,28 +811,6 @@ export class HighLivedInProps {
         bg: '#f2f3ed',
         accent: '#2f4e6b',
       },
-      {
-        x: 2.54,
-        y: 1.94,
-        w: 0.28,
-        h: 0.35,
-        rotZ: -0.028,
-        title: 'STATICS REF',
-        lines: ['Sum Fx = 0', 'Sum Fy = 0', 'Sum M  = 0', 'f_max = u * N'],
-        bg: '#f5f1e4',
-        accent: '#355c48',
-      },
-      {
-        x: 2.96,
-        y: 1.50,
-        w: 0.26,
-        h: 0.32,
-        rotZ: 0.048,
-        title: 'OFFICE HOURS',
-        lines: ['Mechanics Dept.', 'Tue / Thu 14:00', 'Room 204-B', 'Bring lab sheet'],
-        bg: '#f2eee3',
-        accent: '#5c4b6e',
-      },
     ];
 
     const pinTransforms = [];
@@ -862,8 +840,6 @@ export class HighLivedInProps {
     const stickySpots = [
       [-2.42, 2.04],
       [-3.04, 1.42],
-      [3.04, 2.02],
-      [2.44, 1.40],
     ];
     const stickyTransforms = stickySpots.map(([sx, sy], idx) => ({
       x: sx,

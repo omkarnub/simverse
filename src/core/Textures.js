@@ -609,36 +609,767 @@ export function createNoticeBoardTexture(variant = 'right') {
 }
 
 /**
- * Framed Japanese brush calligraphy plaque above the chalkboard.
+ * Right-wall cork notice board displaying the SimVerse contributors as
+ * messy, overlapping, authentically lived-in classroom posters mixed with
+ * real everyday notices, sticky notes, tape scraps, pinholes, and doodles.
+ *
+ * Returns `{ map, bumpMap, pins }` so ChalkboardStage can mount real 3D
+ * pushpins at the exact matching normalized (u, v) board coordinates.
  */
-export function createCalligraphyTexture(kanji = '力 学', subtitle = 'MECHANICS · SIMVERSE') {
+export function createContributorsBoardTexture() {
+  const W = 2048;
+  const H = 2048;
+  const c = makeCanvas(W, H);
+  const ctx = c.getContext('2d');
+
+  const bc = makeCanvas(1024, 1024);
+  const bctx = bc.getContext('2d');
+
+  const map = new THREE.CanvasTexture(c);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 16;
+
+  const bumpMap = new THREE.CanvasTexture(bc);
+  bumpMap.anisotropy = 8;
+
+  const pins = [];
+  const HAND_FONT = '"Patrick Hand", "Segoe Print", "Comic Sans MS", cursive';
+
+  function paintBoard(collectPins = false) {
+    if (collectPins) pins.length = 0;
+
+    // Deterministic PRNG so layout & grime look identical on initial paint and font repaint
+    let seed = 42071;
+    const rand = () => {
+      seed = (seed * 16807) % 2147483647;
+      return (seed - 1) / 2147483646;
+    };
+
+    const drawMarkerText = (text, x, y, strokeW = 1.6) => {
+      ctx.save();
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = strokeW;
+      ctx.strokeStyle = ctx.fillStyle;
+      ctx.strokeText(text, x, y);
+      ctx.fillText(text, x, y);
+      ctx.restore();
+    };
+
+    // Reset bump
+    bctx.fillStyle = '#404040';
+    bctx.fillRect(0, 0, 1024, 1024);
+    for (let i = 0; i < 16000; i++) {
+      const bx = Math.floor(rand() * 1024);
+      const by = Math.floor(rand() * 1024);
+      const v = 45 + Math.floor(rand() * 48);
+      bctx.fillStyle = `rgb(${v},${v},${v})`;
+      bctx.fillRect(bx, by, 2 + (i % 2), 2 + (i % 2));
+    }
+
+    // 1. Aged natural corkboard with multi-scale speckles
+    ctx.fillStyle = '#8b623d';
+    ctx.fillRect(0, 0, W, H);
+    for (let i = 0; i < 48000; i++) {
+      const x = Math.floor(rand() * W);
+      const y = Math.floor(rand() * H);
+      const s = 2 + Math.floor(rand() * 4);
+      const r = rand();
+      ctx.fillStyle =
+        r < 0.36
+          ? 'rgba(48,28,12,0.18)'
+          : r < 0.68
+            ? 'rgba(218,182,138,0.14)'
+            : 'rgba(116,78,42,0.16)';
+      ctx.fillRect(x, y, s, s);
+    }
+
+    // Sun-faded ghost rectangles & scattered pinholes
+    for (let i = 0; i < 140; i++) {
+      const px = 40 + rand() * (W - 80);
+      const py = 40 + rand() * (H - 80);
+      ctx.fillStyle = 'rgba(24,13,5,0.46)';
+      ctx.beginPath();
+      ctx.arc(px, py, 2.2 + rand() * 1.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    const drawTape = (x, y, w, h, rot, alpha = 0.54) => {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(rot);
+      ctx.fillStyle = 'rgba(24,14,6,0.14)';
+      ctx.fillRect(-w / 2 + 2, -h / 2 + 3, w, h);
+      ctx.fillStyle = `rgba(232,218,182,${alpha})`;
+      ctx.beginPath();
+      const jag = 6;
+      ctx.moveTo(-w / 2, -h / 2);
+      ctx.lineTo(w / 2, -h / 2);
+      for (let k = 0; k <= jag; k++) {
+        ctx.lineTo(w / 2 + (k % 2 === 0 ? 5 : -3), -h / 2 + (h * k) / jag);
+      }
+      ctx.lineTo(-w / 2, h / 2);
+      for (let k = jag; k >= 0; k--) {
+        ctx.lineTo(-w / 2 + (k % 2 === 0 ? -5 : 3), -h / 2 + (h * k) / jag);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    };
+
+    const registerPin = (x, y, colorHex, drawFlatShadow = true) => {
+      if (collectPins) pins.push({ u: x / W, v: 1 - y / H, color: colorHex });
+      if (drawFlatShadow) {
+        ctx.save();
+        ctx.fillStyle = 'rgba(18,10,4,0.34)';
+        ctx.beginPath();
+        ctx.arc(x + 7, y + 9, 12, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    };
+
+    const addPaperGrain = (x, y, w, h, count = 240, crease = false) => {
+      for (let i = 0; i < count; i++) {
+        const px = x + rand() * w;
+        const py = y + rand() * h;
+        ctx.fillStyle = rand() < 0.5 ? 'rgba(92,76,56,0.045)' : 'rgba(255,255,255,0.16)';
+        ctx.fillRect(px, py, 2 + (i % 2), 2);
+      }
+      if (crease) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(40,30,18,0.11)';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(x, y + h * 0.52);
+        ctx.lineTo(x + w, y + h * 0.48);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(x, y + h * 0.52 + 3);
+        ctx.lineTo(x + w, y + h * 0.48 + 3);
+        ctx.stroke();
+        ctx.restore();
+      }
+    };
+
+    const drawPaperBase = (x, y, w, h, rot, bg, { dogEar = false, crease = false, ruled = false, grid = false } = {}) => {
+      bctx.save();
+      bctx.translate((x / W) * 1024, (y / H) * 1024);
+      bctx.rotate(rot);
+      bctx.fillStyle = '#a8a8a8';
+      bctx.fillRect((-w / 2 / W) * 1024, (-h / 2 / H) * 1024, (w / W) * 1024, (h / H) * 1024);
+      bctx.restore();
+
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(rot);
+
+      ctx.fillStyle = 'rgba(18,10,4,0.19)';
+      ctx.fillRect(-w / 2 + 12, -h / 2 + 18, w + 4, h + 4);
+      ctx.fillStyle = 'rgba(18,10,4,0.29)';
+      ctx.fillRect(-w / 2 + 7, -h / 2 + 10, w, h);
+
+      ctx.fillStyle = bg;
+      ctx.beginPath();
+      ctx.moveTo(-w / 2, -h / 2);
+      ctx.lineTo(w / 2, -h / 2);
+      if (dogEar) {
+        const f = 46;
+        ctx.lineTo(w / 2, h / 2 - f);
+        ctx.lineTo(w / 2 - f, h / 2);
+      } else {
+        ctx.lineTo(w / 2, h / 2);
+      }
+      ctx.lineTo(-w / 2, h / 2);
+      ctx.closePath();
+      ctx.fill();
+
+      const edgeG = ctx.createLinearGradient(-w / 2, -h / 2, w / 2, h / 2);
+      edgeG.addColorStop(0, 'rgba(255,255,255,0.12)');
+      edgeG.addColorStop(0.65, 'rgba(0,0,0,0)');
+      edgeG.addColorStop(1, 'rgba(55,40,22,0.13)');
+      ctx.fillStyle = edgeG;
+      ctx.fill();
+
+      if (ruled) {
+        ctx.strokeStyle = 'rgba(72,110,162,0.25)';
+        ctx.lineWidth = 2;
+        for (let ry = -h / 2 + 54; ry < h / 2 - 20; ry += 38) {
+          ctx.beginPath();
+          ctx.moveTo(-w / 2 + 18, ry);
+          ctx.lineTo(w / 2 - 18, ry);
+          ctx.stroke();
+        }
+        ctx.strokeStyle = 'rgba(182,70,66,0.26)';
+        ctx.beginPath();
+        ctx.moveTo(-w / 2 + 56, -h / 2 + 10);
+        ctx.lineTo(-w / 2 + 56, h / 2 - 10);
+        ctx.stroke();
+      }
+
+      if (grid) {
+        ctx.strokeStyle = 'rgba(70,115,130,0.18)';
+        ctx.lineWidth = 1.6;
+        for (let gx = -w / 2 + 24; gx < w / 2 - 12; gx += 32) {
+          ctx.beginPath();
+          ctx.moveTo(gx, -h / 2 + 12);
+          ctx.lineTo(gx, h / 2 - 12);
+          ctx.stroke();
+        }
+        for (let gy = -h / 2 + 24; gy < h / 2 - 12; gy += 32) {
+          ctx.beginPath();
+          ctx.moveTo(-w / 2 + 12, gy);
+          ctx.lineTo(w / 2 - 12, gy);
+          ctx.stroke();
+        }
+      }
+
+      addPaperGrain(-w / 2, -h / 2, w, h, 220, crease);
+      ctx.strokeStyle = 'rgba(42,32,20,0.18)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(-w / 2, -h / 2, w, h);
+
+      if (dogEar) {
+        const f = 46;
+        ctx.fillStyle = '#ddd3be';
+        ctx.beginPath();
+        ctx.moveTo(w / 2, h / 2 - f);
+        ctx.lineTo(w / 2 - f, h / 2 - f);
+        ctx.lineTo(w / 2 - f, h / 2);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(40,30,18,0.22)';
+        ctx.stroke();
+      }
+
+      ctx.restore();
+    };
+
+    // =========================================================================
+    // 2. DENSE BACKGROUND "REAL CLASSROOM STUFF" (fills almost every inch of cork!)
+    // =========================================================================
+
+    // Big faded poster backing sheet (left)
+    drawPaperBase(410, 1020, 660, 920, -0.04, '#e5dcc8', { ruled: true, crease: true });
+
+    // Big faded poster backing sheet (right)
+    drawPaperBase(1610, 1060, 680, 980, 0.035, '#e2e6e8', { grid: true, crease: true });
+
+    // Center kraft folder sheet
+    drawPaperBase(1020, 1020, 740, 1280, -0.015, '#dec8a6', { crease: true });
+
+    // Graph-paper FBD doodle sheet (top-left)
+    drawPaperBase(275, 290, 480, 460, -0.09, '#eef1ea', { grid: true, crease: true });
+    ctx.save();
+    ctx.translate(275, 290);
+    ctx.rotate(-0.09);
+    ctx.strokeStyle = 'rgba(38,52,72,0.58)';
+    ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    ctx.moveTo(-140, 75);
+    ctx.lineTo(130, 75);
+    ctx.lineTo(130, -55);
+    ctx.closePath();
+    ctx.stroke();
+    ctx.save();
+    ctx.translate(4, 14);
+    ctx.rotate(-0.46);
+    ctx.strokeRect(-26, -34, 52, 34);
+    ctx.restore();
+    ctx.fillStyle = 'rgba(40,52,72,0.62)';
+    ctx.font = `400 32px ${HAND_FONT}`;
+    ctx.fillText('μ = tan θ', -155, -135);
+    ctx.fillText('FBD sketch', -150, 145);
+    ctx.restore();
+    registerPin(120, 105, 0xb83c32);
+
+    // Printed schedule / lab rules sheet (top-right edge)
+    drawPaperBase(1775, 285, 450, 440, 0.075, '#f0e7cf', { crease: true });
+    ctx.save();
+    ctx.translate(1775, 285);
+    ctx.rotate(0.075);
+    ctx.fillStyle = '#3b5169';
+    ctx.fillRect(-190, -185, 380, 48);
+    ctx.fillStyle = 'rgba(255,255,255,0.9)';
+    ctx.font = `400 30px ${HAND_FONT}`;
+    ctx.textAlign = 'center';
+    ctx.fillText('LAB SCHEDULE', 0, -150);
+    ctx.fillStyle = 'rgba(48,54,62,0.55)';
+    ctx.textAlign = 'left';
+    ctx.font = `400 28px ${HAND_FONT}`;
+    ctx.fillText('Mon — Friction', -168, -95);
+    ctx.fillText('Wed — Restitution', -168, -50);
+    ctx.fillText('Fri — Polygon Law', -168, -5);
+    ctx.fillText('Report due 5pm!', -168, 45);
+    ctx.restore();
+    drawTape(1760, 82, 108, 30, -0.09, 0.6);
+
+    // Left edge yellow sticky
+    drawPaperBase(165, 650, 270, 250, -0.14, '#f0df8a', {});
+    ctx.save();
+    ctx.translate(165, 650);
+    ctx.rotate(-0.14);
+    ctx.fillStyle = 'rgba(58,46,20,0.72)';
+    ctx.textAlign = 'center';
+    ctx.font = `400 34px ${HAND_FONT}`;
+    ctx.fillText('EXAM:', 0, -24);
+    ctx.fillText('28th!', 0, 20);
+    ctx.restore();
+
+    // Right edge pink sticky
+    drawPaperBase(1865, 765, 280, 260, 0.13, '#efd0cc', {});
+    ctx.save();
+    ctx.translate(1865, 765);
+    ctx.rotate(0.13);
+    ctx.fillStyle = 'rgba(98,32,30,0.72)';
+    ctx.textAlign = 'center';
+    ctx.font = `400 32px ${HAND_FONT}`;
+    ctx.fillText('bring', 0, -22);
+    ctx.fillText('calc!!', 0, 20);
+    ctx.restore();
+    registerPin(1860, 660, 0xb83c32);
+
+    // Left edge ruled note
+    drawPaperBase(170, 1280, 310, 350, 0.08, '#f5efe0', { ruled: true });
+    ctx.save();
+    ctx.translate(170, 1280);
+    ctx.rotate(0.08);
+    ctx.fillStyle = 'rgba(42,58,88,0.68)';
+    ctx.font = `400 30px ${HAND_FONT}`;
+    ctx.fillText('Room 204', -100, -78);
+    ctx.fillText('key @ desk', -102, -32);
+    ctx.fillText('return by 5', -104, 16);
+    ctx.fillText('pls!', -96, 62);
+    ctx.restore();
+
+    // Bottom-left faded pink DO NOT REMOVE slip
+    drawPaperBase(245, 1815, 360, 260, -0.08, '#ebd0cc', {});
+    ctx.save();
+    ctx.translate(245, 1815);
+    ctx.rotate(-0.08);
+    ctx.fillStyle = 'rgba(130,38,34,0.72)';
+    ctx.textAlign = 'center';
+    ctx.font = `400 40px ${HAND_FONT}`;
+    drawMarkerText('DO NOT', 0, -22, 1.0);
+    drawMarkerText('REMOVE', 0, 26, 1.0);
+    ctx.restore();
+    registerPin(178, 1712, 0xc48d28);
+
+    // Bottom-right green sticky
+    drawPaperBase(1835, 1785, 300, 260, 0.11, '#d1e4c3', {});
+    ctx.save();
+    ctx.translate(1835, 1785);
+    ctx.rotate(0.11);
+    ctx.fillStyle = 'rgba(38,62,40,0.72)';
+    ctx.textAlign = 'center';
+    ctx.font = `400 34px ${HAND_FONT}`;
+    ctx.fillText('reset ramp', 0, -18);
+    ctx.fillText('weights!', 0, 26);
+    ctx.restore();
+    registerPin(1830, 1680, 0x3b7857);
+
+    // Right edge blue memo slip
+    drawPaperBase(1860, 1280, 300, 320, -0.10, '#d5e4ee', { ruled: true });
+    ctx.save();
+    ctx.translate(1860, 1280);
+    ctx.rotate(-0.10);
+    ctx.fillStyle = 'rgba(34,58,84,0.70)';
+    ctx.font = `400 30px ${HAND_FONT}`;
+    ctx.fillText('borrow', -88, -50);
+    ctx.fillText('Vernier?', -92, -6);
+    ctx.fillText('— Lab A', -88, 42);
+    ctx.restore();
+
+    // Bottom-center truss doodle card
+    drawPaperBase(1025, 1870, 560, 220, -0.025, '#f2ecda', { grid: true });
+    ctx.save();
+    ctx.translate(1025, 1870);
+    ctx.rotate(-0.025);
+    ctx.strokeStyle = 'rgba(46,52,60,0.58)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(-190, 48);
+    ctx.lineTo(-40, -52);
+    ctx.lineTo(110, 48);
+    ctx.closePath();
+    ctx.moveTo(-40, -52);
+    ctx.lineTo(-40, 48);
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(55,50,42,0.58)';
+    ctx.font = `400 28px ${HAND_FONT}`;
+    ctx.fillText('EM LAB · TERM 2026', -40, 82);
+    ctx.restore();
+
+    // Extra masking tape scraps on background
+    drawTape(315, 1560, 120, 32, 0.34, 0.44);
+    drawTape(1715, 1545, 118, 30, -0.46, 0.44);
+    drawTape(1020, 1980, 140, 32, 0.06, 0.42);
+
+    // =========================================================================
+    // 3. TOP HEADER STRIP: "CONTRIBUTORS" (off-center, tilted, ripped tape)
+    // =========================================================================
+    drawPaperBase(825, 200, 890, 174, -0.052, '#f3e8ce', { crease: true });
+    ctx.save();
+    ctx.translate(825, 200);
+    ctx.rotate(-0.052);
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#1b1f26';
+    ctx.font = `400 94px ${HAND_FONT}`;
+    drawMarkerText('CONTRIBUTORS', 0, 18, 2.2);
+    ctx.fillStyle = 'rgba(65, 56, 44, 0.42)';
+    ctx.font = `400 28px ${HAND_FONT}`;
+    ctx.fillText('simverse · engineering mechanics lab', 0, 64);
+    ctx.restore();
+    drawTape(395, 140, 128, 34, -0.62, 0.64);
+    drawTape(1255, 102, 128, 34, 0.36, 0.62);
+    registerPin(822, 130, 0xb83c32);
+
+    // =========================================================================
+    // 4. TRULY SCATTERED, MESSY HANDWRITTEN CONTRIBUTOR NOTES (ZERO GRID!)
+    //    (Names BIG & bold handwritten, topics tiny & dimmed caption)
+    // =========================================================================
+    const drawContributorNote = ({
+      x,
+      y,
+      w,
+      h,
+      rot,
+      bg,
+      name,
+      caption,
+      pinColor,
+      accentStrip = null,
+      ruled = false,
+      grid = false,
+      crease = false,
+      dogEar = false,
+      tapeCorner = null,
+      coffeeRing = false,
+      nameSize = 78,
+      inkColor = '#171b22',
+      extraPin = null,
+      doodleUnderline = false,
+      twoLine = false,
+    }) => {
+      drawPaperBase(x, y, w, h, rot, bg, { ruled, grid, crease, dogEar });
+
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(rot);
+
+      if (accentStrip) {
+        ctx.fillStyle = accentStrip;
+        ctx.fillRect(-w / 2, -h / 2, w, 18);
+      }
+
+      if (coffeeRing) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(130,86,44,0.16)';
+        ctx.lineWidth = 8;
+        ctx.beginPath();
+        ctx.arc(w * 0.28, h * 0.22, 68, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = 'rgba(130,86,44,0.10)';
+        ctx.beginPath();
+        ctx.arc(w * 0.28 + 3, h * 0.22 - 2, 64, 0.2, 4.1);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Handwritten bold name
+      ctx.textAlign = 'center';
+      ctx.fillStyle = inkColor;
+      ctx.font = `400 ${nameSize}px ${HAND_FONT}`;
+      if (twoLine) {
+        const parts = name.split(' ');
+        drawMarkerText(parts[0], 0, -24, 2.0);
+        drawMarkerText(parts.slice(1).join(' '), 0, 48, 2.0);
+      } else {
+        drawMarkerText(name, 0, 8, 2.0);
+      }
+
+      // Optional hand-drawn pen underline
+      if (doodleUnderline) {
+        ctx.save();
+        ctx.strokeStyle = accentStrip || 'rgba(40,46,56,0.45)';
+        ctx.lineWidth = 4;
+        const uy = twoLine ? 68 : 30;
+        ctx.beginPath();
+        ctx.moveTo(-w * 0.30, uy);
+        ctx.quadraticCurveTo(0, uy + 9, w * 0.30, uy - 4);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Tiny, dimmed handwritten caption (barely visible extra info)
+      ctx.fillStyle = 'rgba(42, 48, 56, 0.32)';
+      ctx.font = `400 26px ${HAND_FONT}`;
+      ctx.fillText(caption, 0, h * 0.36);
+
+      ctx.restore();
+
+      const cosR = Math.cos(rot);
+      const sinR = Math.sin(rot);
+      const localPy = -h / 2 + 28;
+      registerPin(x - localPy * sinR, y + localPy * cosR, pinColor);
+
+      if (extraPin) {
+        registerPin(x + extraPin.x * cosR - extraPin.y * sinR, y + extraPin.x * sinR + extraPin.y * cosR, extraPin.color);
+      }
+
+      if (tapeCorner) {
+        const tx = tapeCorner === 'left' ? -w / 2 + 20 : w / 2 - 20;
+        const ty = -h / 2 + 10;
+        const tRot = rot + (tapeCorner === 'left' ? -0.62 : 0.62);
+        drawTape(x + tx * cosR - ty * sinR, y + tx * sinR + ty * cosR, 102, 28, tRot, 0.6);
+      }
+    };
+
+    // Completely asymmetric, scattered positions (no rows, no columns!)
+    // 1. Wide top-right slanted sheet
+    drawContributorNote({
+      x: 1475,
+      y: 445,
+      w: 690,
+      h: 270,
+      rot: 0.115,
+      bg: '#ecf2f6',
+      name: 'HARSHIT SANKHE',
+      caption: 'beam reaction · restitution · impulse momentum',
+      pinColor: 0x3b6d9c,
+      ruled: true,
+      tapeCorner: 'left',
+      nameSize: 78,
+      inkColor: '#1a2738',
+    });
+
+    // 2. Hero off-center upper-left poster
+    drawContributorNote({
+      x: 565,
+      y: 590,
+      w: 710,
+      h: 300,
+      rot: -0.095,
+      bg: '#f7f0e0',
+      name: 'OMKAR SINGH',
+      caption: 'coefficient of friction · classroom 3d model',
+      pinColor: 0xb83c32,
+      accentStrip: '#963f32',
+      crease: true,
+      coffeeRing: true,
+      tapeCorner: 'right',
+      doodleUnderline: true,
+      nameSize: 88,
+      inkColor: '#1b1d24',
+    });
+
+    // 3. Tall narrow sticky-style card tucked mid-right
+    drawContributorNote({
+      x: 1615,
+      y: 935,
+      w: 495,
+      h: 375,
+      rot: -0.145,
+      bg: '#f7f0c8',
+      name: 'SHRAVANI SHINDE',
+      caption: "lami's theorem",
+      pinColor: 0x3b7857,
+      crease: true,
+      twoLine: true,
+      doodleUnderline: true,
+      nameSize: 78,
+      inkColor: '#282218',
+    });
+
+    // 4. Angled square-ish note near dead-center!
+    drawContributorNote({
+      x: 1030,
+      y: 970,
+      w: 525,
+      h: 330,
+      rot: 0.088,
+      bg: '#edf4ea',
+      name: 'PRANAV KOTKAR',
+      caption: 'bell crank lever',
+      pinColor: 0xc4922c,
+      accentStrip: '#39694f',
+      dogEar: true,
+      twoLine: true,
+      nameSize: 78,
+      inkColor: '#1c2b22',
+    });
+
+    // 5. Lower-left leaning sharply inward
+    drawContributorNote({
+      x: 420,
+      y: 1125,
+      w: 520,
+      h: 340,
+      rot: -0.132,
+      bg: '#e9f2f0',
+      name: 'JEET MACCHI',
+      caption: 'support reactions for trusses',
+      pinColor: 0x2f757a,
+      grid: true,
+      tapeCorner: 'right',
+      twoLine: true,
+      nameSize: 82,
+      inkColor: '#16282a',
+    });
+
+    // 6. Wide horizontal banner slapped across lower-right
+    drawContributorNote({
+      x: 1385,
+      y: 1410,
+      w: 715,
+      h: 255,
+      rot: 0.072,
+      bg: '#f7ece2',
+      name: 'DIVYANGANA PATIL',
+      caption: 'projectile motion',
+      pinColor: 0xc46233,
+      accentStrip: '#a3522d',
+      crease: true,
+      nameSize: 74,
+      inkColor: '#2b1c17',
+    });
+
+    // 7. Big angled sheet bottom-left-center
+    drawContributorNote({
+      x: 615,
+      y: 1595,
+      w: 735,
+      h: 265,
+      rot: 0.064,
+      bg: '#f2ecf4',
+      name: 'PUSHKAR BHANGALE',
+      caption: 'polygon law of forces',
+      pinColor: 0x745487,
+      tapeCorner: 'left',
+      extraPin: { x: 300, y: 82, color: 0xb83c32 },
+      nameSize: 72,
+      inkColor: '#261e2e',
+    });
+
+    // 8. Small crisp card pinned crookedly near bottom-right corner
+    drawContributorNote({
+      x: 1495,
+      y: 1755,
+      w: 560,
+      h: 270,
+      rot: -0.118,
+      bg: '#f5efe4',
+      name: 'KARTIK GUPTA',
+      caption: 'icr slider crank mechanism',
+      pinColor: 0x415063,
+      ruled: true,
+      dogEar: true,
+      doodleUnderline: true,
+      nameSize: 76,
+      inkColor: '#1d242d',
+    });
+
+    // 9. Guiding Faculty — distinctive warm cream slip tucked bottom-center
+    drawContributorNote({
+      x: 1035,
+      y: 1855,
+      w: 630,
+      h: 215,
+      rot: 0.024,
+      bg: '#f6eed7',
+      name: 'AVINASH CHAVAN',
+      caption: 'guiding faculty · dept. of engineering mechanics',
+      pinColor: 0xb88b2e,
+      accentStrip: '#334659',
+      crease: true,
+      doodleUnderline: true,
+      tapeCorner: 'left',
+      nameSize: 72,
+      inkColor: '#1b2430',
+    });
+
+    // Soft wooden-frame ambient occlusion vignette along all 4 inner edges
+    const vig = ctx.createRadialGradient(W * 0.5, H * 0.5, W * 0.30, W * 0.5, H * 0.5, W * 0.72);
+    vig.addColorStop(0, 'rgba(0,0,0,0)');
+    vig.addColorStop(1, 'rgba(20,10,3,0.40)');
+    ctx.fillStyle = vig;
+    ctx.fillRect(0, 0, W, H);
+
+    ctx.strokeStyle = 'rgba(20,10,3,0.44)';
+    ctx.lineWidth = 36;
+    ctx.strokeRect(0, 0, W, H);
+
+    map.needsUpdate = true;
+    bumpMap.needsUpdate = true;
+  }
+
+  paintBoard(true);
+
+  // Re-render automatically once handwritten Patrick Hand webfont finishes loading
+  if (typeof document !== 'undefined' && document.fonts && document.fonts.load) {
+    document.fonts
+      .load('400 72px "Patrick Hand"')
+      .then(() => paintBoard(false))
+      .catch(() => {});
+  }
+
+  return { map, bumpMap, pins };
+}
+
+/**
+ * Framed English motto/subject plaque above the chalkboard.
+ */
+export function createCalligraphyTexture(title = 'MECHANICS', subtitle = 'STATICS · KINEMATICS · KINETICS') {
   const c = makeCanvas(512, 256);
   const ctx = c.getContext('2d');
 
-  ctx.fillStyle = '#e8dec9';
+  ctx.fillStyle = '#ede5d2';
   ctx.fillRect(0, 0, 512, 256);
-  ctx.strokeStyle = '#bdb093';
+
+  // Subtle parchment grain
+  for (let i = 0; i < 600; i++) {
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(90,74,52,0.035)' : 'rgba(255,255,255,0.12)';
+    ctx.fillRect((i * 73) % 512, (i * 131) % 256, 2, 2);
+  }
+
+  // Classic double inner frame
+  ctx.strokeStyle = '#9c8d71';
   ctx.lineWidth = 6;
   ctx.strokeRect(14, 14, 484, 228);
+  ctx.strokeStyle = 'rgba(125, 52, 38, 0.32)';
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(24, 24, 464, 208);
 
   ctx.fillStyle = '#1d1a16';
-  ctx.font = 'bold 116px "Georgia", serif';
+  ctx.font = '700 62px "Georgia", serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(kanji, 256, 118);
+  ctx.fillText(title, 256, 108);
 
-  ctx.fillStyle = '#7d3426';
-  ctx.font = '600 20px "Courier New", monospace';
-  ctx.fillText(subtitle, 256, 204);
+  // Thin horizontal accent rule
+  ctx.strokeStyle = 'rgba(125, 52, 38, 0.55)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(118, 152);
+  ctx.lineTo(394, 152);
+  ctx.stroke();
 
-  ctx.fillStyle = '#a83428';
-  ctx.fillRect(422, 166, 34, 34);
-  ctx.fillStyle = '#e8dec9';
-  ctx.font = 'bold 18px serif';
-  ctx.fillText('力', 439, 184);
+  ctx.fillStyle = '#6f2e22';
+  ctx.font = '600 17px "Courier New", monospace';
+  ctx.fillText(subtitle, 256, 186);
+
+  // Small crisp English lab seal ("EM")
+  ctx.fillStyle = '#8f3227';
+  ctx.fillRect(428, 168, 36, 36);
+  ctx.fillStyle = '#ede5d2';
+  ctx.font = '700 16px "Georgia", serif';
+  ctx.fillText('EM', 446, 187);
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
   return tex;
 }
 

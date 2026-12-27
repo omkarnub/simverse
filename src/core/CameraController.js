@@ -29,8 +29,10 @@ const REGISTER_TOP_FOV = 38.0;
 export const REGISTER_HOLD_CENTER_T = 0.37;
 
 /**
- * Dead-center close-up framing for all 9 classroom tables (Table 01 -> Table 09).
- * Each apparatus sits right at the center of attention (`target = [dx, deskTopY + 0.095, dz]`).
+ * Cinematic wider 3/4 diagonal framing for all 9 classroom tables (Table 01 -> Table 09).
+ * Camera sits slightly right & further back looking diagonally left-forward across each
+ * project desk so the sunlit left windows, curtains, and classroom depth frame every shot
+ * while keeping the active apparatus clearly readable beside the right-side caption.
  */
 const TABLE_START_T = 0.485;
 const TABLE_STEP_T = 0.05;
@@ -39,12 +41,16 @@ const DESK_TOP_Y = ROOM.deskHeight + 0.008;
 export const TABLE_TOUR_STOPS = SIMS.map((sim, idx) => {
   const [dx, dz] = getDeskPosition(sim.deskRow, sim.deskCol);
   const t = Number((TABLE_START_T + idx * TABLE_STEP_T).toFixed(3));
+  // Clamp safely inside right corridor wall (+4.1) and back wall (+4.8)
+  const camX = Math.min(dx + 0.42, 3.68);
+  const camZ = Math.min(dz + 0.70, 4.22);
+  const camY = DESK_TOP_Y + 0.28;
   return {
     t,
     sim,
-    pos: [dx + 0.08, DESK_TOP_Y + 0.27, dz + 0.46],
-    target: [dx, DESK_TOP_Y + 0.095, dz],
-    fov: 36.0,
+    pos: [camX, camY, camZ],
+    target: [dx - 0.08, DESK_TOP_Y + 0.11, dz - 0.04],
+    fov: 41.5,
   };
 });
 
@@ -109,6 +115,8 @@ export class CameraController {
 
     this.startPos = new THREE.Vector3();
     this.endPos = new THREE.Vector3();
+    this._respPos = new THREE.Vector3();
+    this._respTarget = new THREE.Vector3();
     this.startTarget = new THREE.Vector3();
     this.endTarget = new THREE.Vector3();
     this.startFov = 45;
@@ -127,6 +135,7 @@ export class CameraController {
     this.railLocked = false;
     this.currentStopIndex = 0;
     this.isPausedMidway = false;
+    this.isViewingNoticeBoard = false;
     this.pausedPos = new THREE.Vector3();
     this.pausedTarget = new THREE.Vector3();
     this.pausedFov = 45;
@@ -155,6 +164,50 @@ export class CameraController {
     this.goToStopIndex(nextIdx);
   }
 
+
+  /**
+   * Computes aspect-compensated position, target, and FOV for any viewport
+   * (16:9 desktop stays 100% untouched; tablets & portrait phones smoothly widen FOV
+   * and frame the two-page Register & Table apparatus without horizontal clipping).
+   */
+  _computeResponsivePose(stopIndex, outPos, outTarget) {
+    const stop = CINEMA_STOPS[stopIndex];
+    outPos.copy(STOP_POS_VECS[stopIndex]);
+    outTarget.copy(STOP_TARGET_VECS[stopIndex]);
+
+    const aspect = window.innerWidth / Math.max(1, window.innerHeight);
+    if (aspect >= 1.50) {
+      return stop.fov;
+    }
+
+    const refAspect = 1.62;
+    const baseRad = THREE.MathUtils.degToRad(stop.fov);
+    const fullHorizFov = THREE.MathUtils.radToDeg(
+      2 * Math.atan(Math.tan(baseRad * 0.5) * (refAspect / Math.max(0.42, aspect)))
+    );
+
+    if (stop.id === 'register') {
+      // Lift top-down register camera cleanly on portrait screens so both full pages stay legible edge-to-edge
+      const portraitT = THREE.MathUtils.clamp((1.45 - aspect) / 0.92, 0, 1);
+      outPos.y += portraitT * 0.44;
+      outPos.z += portraitT * 0.015;
+      return THREE.MathUtils.clamp(THREE.MathUtils.lerp(stop.fov, fullHorizFov, 0.58), stop.fov, 58);
+    }
+
+    const isTable = stopIndex >= 4 && stopIndex <= 12;
+    if (isTable) {
+      const portraitT = THREE.MathUtils.clamp((1.15 - aspect) / 0.65, 0, 1);
+      // Pull slightly back & nudge target slightly down so the 3D apparatus sits cleanly above bottom mobile text
+      outPos.z += portraitT * 0.16;
+      outPos.y += portraitT * 0.05;
+      outTarget.y -= portraitT * 0.048;
+      return THREE.MathUtils.clamp(THREE.MathUtils.lerp(stop.fov, fullHorizFov, 0.52), stop.fov, 54);
+    }
+
+    // Hero, Aisle, Board, Finale: smooth horizontal-preserving FOV
+    return THREE.MathUtils.clamp(THREE.MathUtils.lerp(stop.fov, fullHorizFov, 0.62), stop.fov, 66);
+  }
+
   goToStopIndex(stopIndex, customDuration = null, onComplete = null) {
     const idx = THREE.MathUtils.clamp(stopIndex, 0, CINEMA_STOPS.length - 1);
     const stop = CINEMA_STOPS[idx];
@@ -162,14 +215,13 @@ export class CameraController {
 
     this.isIntroHold = false;
     this.isPausedMidway = false;
+    this.isViewingNoticeBoard = false;
     this.controls.enabled = false;
 
     this.startPos.copy(this.camera.position);
-    this.endPos.copy(STOP_POS_VECS[idx]);
     this.startTarget.copy(this.currentTarget);
-    this.endTarget.copy(STOP_TARGET_VECS[idx]);
     this.startFov = this.camera.fov;
-    this.endFov = stop.fov;
+    this.endFov = this._computeResponsivePose(idx, this.endPos, this.endTarget);
 
     this.startRailT = this.smoothProgress;
     this.endRailT = stop.t;
@@ -238,6 +290,52 @@ export class CameraController {
       }
     });
     this.goToStopIndex(bestIdx, duration, onComplete);
+  }
+
+  /**
+   * Smoothly flies the camera straight in front of the right Contributors Notice Board
+   * (x = 2.74, y = 1.72, z = -4.74) with aspect-aware distance so all 8 posters stay crisp and unclipped.
+   */
+  flyToNoticeBoard(duration = 1.22, onComplete = null) {
+    const boardX = 2.74;
+    const boardY = 1.72;
+    const boardZ = -4.74;
+
+    const aspect = window.innerWidth / Math.max(1, window.innerHeight);
+    const baseFov = aspect < 1.0 ? 48.0 : 39.0;
+    const baseDist = aspect < 1.0 ? 1.92 / Math.max(0.55, aspect) : 1.56;
+    const targetPos = new THREE.Vector3(boardX, boardY, boardZ + THREE.MathUtils.clamp(baseDist, 1.52, 2.75));
+    const targetLook = new THREE.Vector3(boardX, boardY, boardZ);
+
+    this.isIntroHold = false;
+    this.isPausedMidway = false;
+    this.isViewingNoticeBoard = true;
+    this.controls.enabled = false;
+
+    this.startPos.copy(this.camera.position);
+    this.startTarget.copy(this.currentTarget);
+    this.startFov = this.camera.fov;
+    this.endPos.copy(targetPos);
+    this.endTarget.copy(targetLook);
+    this.endFov = baseFov;
+    this.syncRailDuringAnim = false;
+
+    this.animMode = 'smoother';
+    this.animElapsed = 0;
+    this.animDuration = this.prefersReducedMotion ? 0.01 : duration;
+    this.isAnimating = true;
+    this._onAnimComplete = () => {
+      this.isPausedMidway = true;
+      this.isViewingNoticeBoard = true;
+      this.pausedPos.copy(targetPos);
+      this.pausedTarget.copy(targetLook);
+      this.pausedFov = baseFov;
+      this.railEnabled = true;
+      this.cooldownUntil = performance.now() + 180;
+      this._wheelAccum = 0;
+      this.controls.target.copy(targetLook);
+      onComplete?.();
+    };
   }
 
   _bindEvents() {
@@ -363,11 +461,9 @@ export class CameraController {
     };
 
     this.startPos.copy(this.camera.position);
-    this.endPos.set(...view.position);
     this.startTarget.copy(this.currentTarget);
-    this.endTarget.set(...view.target);
     this.startFov = this.camera.fov;
-    this.endFov = view.fov;
+    this.endFov = this._computeResponsivePose(0, this.endPos, this.endTarget);
 
     this.animMode = 'cinematicCrane';
     this.animElapsed = 0;
@@ -444,11 +540,20 @@ export class CameraController {
       return;
     }
 
-    // Resting peacefully at the current Cinema Stop (or midway Esc-parked pose)
+    // Resting peacefully at the current Cinema Stop (aspect-responsive) or Esc-parked pose
     const stop = CINEMA_STOPS[this.currentStopIndex];
-    const basePos = this.isPausedMidway ? this.pausedPos : STOP_POS_VECS[this.currentStopIndex];
-    const baseTarget = this.isPausedMidway ? this.pausedTarget : STOP_TARGET_VECS[this.currentStopIndex];
-    const targetFov = this.isPausedMidway ? this.pausedFov : stop.fov;
+    let basePos;
+    let baseTarget;
+    let targetFov;
+    if (this.isPausedMidway) {
+      basePos = this.pausedPos;
+      baseTarget = this.pausedTarget;
+      targetFov = this.pausedFov;
+    } else {
+      targetFov = this._computeResponsivePose(this.currentStopIndex, this._respPos, this._respTarget);
+      basePos = this._respPos;
+      baseTarget = this._respTarget;
+    }
 
     const isRegister = stop.id === 'register';
     const isTable = this.currentStopIndex >= 4 && this.currentStopIndex <= 12;
@@ -457,9 +562,9 @@ export class CameraController {
     this.smoothPointer.x += (this.pointer.x - this.smoothPointer.x) * pointerDamp;
     this.smoothPointer.y += (this.pointer.y - this.smoothPointer.y) * pointerDamp;
 
-    const parallaxScale = this.prefersReducedMotion || isRegister ? 0 : (isTable ? 0.18 : 0.55);
+    const parallaxScale = this.prefersReducedMotion || isRegister ? 0 : (this.isViewingNoticeBoard ? 0.14 : (isTable ? 0.18 : 0.55));
     this.breathTime += dt;
-    const breathAmp = this.prefersReducedMotion || isRegister ? 0 : (isTable ? 0.20 : 0.50);
+    const breathAmp = this.prefersReducedMotion || isRegister || this.isViewingNoticeBoard ? 0 : (isTable ? 0.20 : 0.50);
     const breathY = Math.sin(this.breathTime * 0.45) * 0.005 * breathAmp;
     const breathX = Math.cos(this.breathTime * 0.30) * 0.003 * breathAmp;
 
@@ -475,8 +580,8 @@ export class CameraController {
       baseTarget.z
     );
 
-    if (Math.abs(this.camera.fov - targetFov) > 0.002) {
-      this.camera.fov = targetFov;
+    if (Math.abs(this.camera.fov - targetFov) > 0.01) {
+      this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, targetFov, Math.min(1, dt * 8));
       this.camera.updateProjectionMatrix();
     }
 

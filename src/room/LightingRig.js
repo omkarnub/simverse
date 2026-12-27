@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
 import { LIGHTING_MODES, DEFAULT_LIGHTING_MODE } from '../config/lighting.js';
-import { ROOM } from '../config/room.js';
+import { ROOM, getDeskPosition } from '../config/room.js';
 
 let rectAreaInited = false;
 
@@ -109,6 +109,13 @@ export class LightingRig {
     this.boardFill = new THREE.PointLight(0xfff6ea, 0.45, 8.5, 1.4);
     this.boardFill.position.set(0.0, 2.35, -3.2);
     this.scene.add(this.boardFill);
+
+    // 10. Dynamic Studio Accent Rim Light (zero-shadow; glides gently onto the active Table 01-09 apparatus)
+    this.tableStudioRim = new THREE.PointLight(0xfff4e0, 0.0, 2.1, 2.0);
+    this.tableStudioRim.position.set(0, ROOM.deskHeight + 0.48, 0);
+    this.tableStudioRim.visible = false;
+    this.scene.add(this.tableStudioRim);
+    this._rimTargetPos = new THREE.Vector3(0, ROOM.deskHeight + 0.48, 0);
 
     this.applyMode(this.modeId);
   }
@@ -291,6 +298,32 @@ export class LightingRig {
     this.boardFill.color.setHex(preset.boardFillColor);
     this.boardFill.intensity = isLite ? 0 : preset.boardFillIntensity;
     this.boardFill.visible = !isLite;
+  }
+
+
+  /**
+   * Smoothly positions and fades a subtle studio 3/4 rim light behind the active lab apparatus
+   * so brass, steel, and cast-iron instruments catch crisp studio edge highlights in close-up.
+   */
+  updateTableStudioLight(activeSim, dt) {
+    if (!this.tableStudioRim) return;
+    const isLite = this.quality.id === 'lite';
+    const targetIntensity = !isLite && activeSim ? (this.modeId === 'morning' ? 0.56 : 0.64) : 0.0;
+    const damp = 1 - Math.exp(-5.5 * dt);
+
+    if (activeSim) {
+      const [dx, dz] = getDeskPosition(activeSim.deskRow, activeSim.deskCol);
+      this._rimTargetPos.set(dx - 0.34, ROOM.deskHeight + 0.46, dz - 0.34);
+      if (this.tableStudioRim.intensity < 0.02) {
+        this.tableStudioRim.position.copy(this._rimTargetPos);
+      } else {
+        this.tableStudioRim.position.lerp(this._rimTargetPos, damp);
+      }
+      this.tableStudioRim.color.setHex(this.modeId === 'morning' ? 0xf2f7ff : 0xffeacc);
+    }
+
+    this.tableStudioRim.intensity += (targetIntensity - this.tableStudioRim.intensity) * damp;
+    this.tableStudioRim.visible = this.tableStudioRim.intensity > 0.005;
   }
 
   applyQuality(qualityConfig) {

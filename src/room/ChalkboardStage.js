@@ -4,6 +4,7 @@ import { ChalkboardWriter } from './ChalkboardWriter.js';
 import { TeacherRegister } from './TeacherRegister.js';
 import {
   createNoticeBoardTexture,
+  createContributorsBoardTexture,
   createCalligraphyTexture,
   createWoodPanelTexture,
   createContactShadowTexture,
@@ -402,17 +403,63 @@ export async function buildChalkboardStage(scene, loader, qualityConfig) {
     group.add(chalk);
   });
 
-  // 2. Flanking Pinned-Paper Notice Boards (left & right of chalkboard)
+  // 2. Flanking Pinned-Paper Notice Boards (left: lab memos, right: messy lived-in Contributors corkboard + real 3D pushpins)
   const buildNoticeBoard = (x, variant) => {
     const nw = 1.18;
     const nh = 1.18;
-    const tex = createNoticeBoardTexture(variant);
+    const isContrib = variant === 'right';
+    const contribData = isContrib ? createContributorsBoardTexture() : null;
     const panel = new THREE.Mesh(
       new THREE.PlaneGeometry(nw, nh),
-      new THREE.MeshStandardMaterial({ map: tex, roughness: 0.86 })
+      new THREE.MeshStandardMaterial({
+        map: isContrib ? contribData.map : createNoticeBoardTexture(variant),
+        bumpMap: isContrib ? contribData.bumpMap : null,
+        bumpScale: isContrib ? 0.014 : 0,
+        roughness: isContrib ? 0.91 : 0.86,
+        envMapIntensity: isContrib ? 0.25 : 0.6,
+      })
     );
     panel.position.set(x, boardY, frontZ + 0.016);
     panel.receiveShadow = true;
+    panel.name = isContrib ? 'ContributorsNoticeBoard' : 'LeftNoticeBoard';
+    if (isContrib) {
+      panel.userData = { interaction: 'contributors-board' };
+      group.userData.contributorsBoardMesh = panel;
+
+      // Mount real 3D glossy thumbtacks at exact matching poster coordinates
+      const pinHeadGeo = new THREE.CylinderGeometry(0.0085, 0.0072, 0.007, 12);
+      pinHeadGeo.rotateX(Math.PI / 2);
+      const pinShaftGeo = new THREE.CylinderGeometry(0.0022, 0.0022, 0.010, 6);
+      pinShaftGeo.rotateX(Math.PI / 2);
+      const shaftMat = new THREE.MeshStandardMaterial({ color: 0xb0b6bd, metalness: 0.85, roughness: 0.28 });
+
+      const pinHeadMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.24, metalness: 0.14 });
+      const headInst = new THREE.InstancedMesh(pinHeadGeo, pinHeadMat, contribData.pins.length);
+      const shaftInst = new THREE.InstancedMesh(pinShaftGeo, shaftMat, contribData.pins.length);
+      headInst.castShadow = true;
+      const dummy = new THREE.Object3D();
+      const tmpColor = new THREE.Color();
+
+      contribData.pins.forEach((p, idx) => {
+        const px = x + (p.u - 0.5) * nw;
+        const py = boardY + (p.v - 0.5) * nh;
+        dummy.position.set(px, py, frontZ + 0.025);
+        dummy.rotation.set(0, 0, 0);
+        dummy.updateMatrix();
+        headInst.setMatrixAt(idx, dummy.matrix);
+        tmpColor.setHex(p.color);
+        headInst.setColorAt(idx, tmpColor);
+
+        dummy.position.set(px, py, frontZ + 0.019);
+        dummy.updateMatrix();
+        shaftInst.setMatrixAt(idx, dummy.matrix);
+      });
+      headInst.instanceMatrix.needsUpdate = true;
+      if (headInst.instanceColor) headInst.instanceColor.needsUpdate = true;
+      shaftInst.instanceMatrix.needsUpdate = true;
+      group.add(shaftInst);
+      group.add(headInst);
+    }
     group.add(panel);
 
     addFrame(nw + 0.08, 0.04, 0.036, x, boardY + nh / 2 + 0.015, frontZ + 0.015);
@@ -439,8 +486,8 @@ export async function buildChalkboardStage(scene, loader, qualityConfig) {
   speakerGrille.position.set(0, 2.66, frontZ + 0.142);
   group.add(speakerGrille);
 
-  // Framed Japanese Calligraphy Plaque ("力学" — Mechanics)
-  const calligTex = createCalligraphyTexture('力 学', 'MECHANICS · SIMVERSE');
+  // Framed English Engineering Mechanics Plaque above chalkboard
+  const calligTex = createCalligraphyTexture('MECHANICS', 'STATICS · KINEMATICS · KINETICS');
   const calligPanel = new THREE.Mesh(
     new THREE.PlaneGeometry(0.76, 0.36),
     new THREE.MeshStandardMaterial({ map: calligTex, roughness: 0.78 })
@@ -592,8 +639,8 @@ export async function buildChalkboardStage(scene, loader, qualityConfig) {
       .catch(() => {})
   );
 
-  // Animated 3D Hardcover Lab Register on teacher's podium (opens when camera reaches podium)
-  const teacherRegister = new TeacherRegister();
+  // Animated 3D Hardcover Lab Register on teacher's podium (scales cleanly across Lite/Standard/High)
+  const teacherRegister = new TeacherRegister(qualityConfig);
   teacherRegister.group.position.set(0.02, stageH + 0.98, -3.72);
   group.add(teacherRegister.group);
   group.userData.teacherRegister = teacherRegister;

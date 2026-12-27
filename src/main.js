@@ -35,7 +35,17 @@ async function bootstrap() {
   const qualityConfig = QUALITY_PRESETS[currentQualityId];
 
   // 1. Core WebGL Engine, Post-Processing Composer & Camera
-  const engine = new Engine(canvas, qualityConfig);
+  let engine;
+  try {
+    engine = new Engine(canvas, qualityConfig);
+  } catch (err) {
+    console.error('[SimVerse] WebGL initialization failed:', err);
+    const loaderEl = document.getElementById('framer-loader');
+    if (loaderEl) {
+      loaderEl.innerHTML = '<div style="display:grid;place-items:center;height:100vh;padding:24px;text-align:center;font-family:Inter,sans-serif;color:#111;"><div><h1 style="font-size:1.5rem;margin-bottom:8px;">SimVerse requires WebGL</h1><p style="opacity:0.7;max-width:42ch;">Enable hardware acceleration in your browser settings or open this page in Chrome, Edge, Brave, or Safari.</p></div></div>';
+    }
+    return;
+  }
   const cameraController = new CameraController(engine.camera, canvas);
   cameraController.snapToIntroTop();
   const loader = new ModelLoader(engine.renderer);
@@ -121,6 +131,7 @@ async function bootstrap() {
     windowsAndSky?.applyQuality(nextCfg);
     windowsAndSky?.applyLighting(currentLightingId);
     classroomFurniture?.applyQuality(nextCfg);
+    teacherRegister?.applyQuality(nextCfg);
     await syncHighModeShell(nextId);
   }
 
@@ -163,7 +174,8 @@ async function bootstrap() {
     return nextCfg.label;
   }
 
-  // 3b. Top-Right INDEX Hyperlink & 3-Line Minimal Menu (Graphics, Rate our project, Contributors)
+  // 3b. Top-Left SimVerse® Badge + Top-Right INDEX Hyperlink & 3-Line Minimal Menu
+  const brandBadge = document.getElementById('brand-badge');
   const navIndexLink = document.getElementById('nav-index-link');
   const menuTrigger = document.getElementById('menu-trigger');
   const topMenu = document.getElementById('top-menu');
@@ -194,6 +206,13 @@ async function bootstrap() {
     creditsOverlay?.setAttribute('aria-hidden', String(!isOpen));
     cameraController.setRailLocked(isOpen);
   };
+
+  brandBadge?.addEventListener('click', (e) => {
+    e.preventDefault();
+    setMenuOpen(false);
+    setCreditsOpen(false);
+    cameraController.goToStopIndex(0, 1.35);
+  });
 
   navIndexLink?.addEventListener('click', (e) => {
     e.preventDefault();
@@ -249,7 +268,8 @@ async function bootstrap() {
   menuContributorsLink?.addEventListener('click', (e) => {
     e.preventDefault();
     setMenuOpen(false);
-    setCreditsOpen(true);
+    setCreditsOpen(false);
+    cameraController.flyToNoticeBoard(1.3);
   });
 
   creditsCloseLink?.addEventListener('click', (e) => {
@@ -325,6 +345,7 @@ async function bootstrap() {
   windowsAndSky = winRes;
   const chalkboardStage = stageRes;
   const clockHitMesh = chalkboardStage?.userData?.clockHitMesh || null;
+  const contributorsBoardMesh = chalkboardStage?.userData?.contributorsBoardMesh || null;
   const chalkboardWriter = chalkboardStage?.userData?.chalkboardWriter || null;
   const teacherRegister = chalkboardStage?.userData?.teacherRegister || null;
 
@@ -432,6 +453,11 @@ async function bootstrap() {
         return true;
       }
       if (!cameraController.railEnabled || cameraController.railLocked) return false;
+      if (cameraController.isViewingNoticeBoard) {
+        e.preventDefault();
+        cameraController.goToStopIndex(cameraController.currentStopIndex, 1.15);
+        return true;
+      }
       const idx = cameraController.currentStopIndex;
       if (idx >= 4 && idx <= 12) {
         e.preventDefault();
@@ -574,11 +600,16 @@ async function bootstrap() {
 
   // 5. Start Render Loop ONLY after assets finish decoding
   window.addEventListener('resize', () => engine.applySize());
+  window.addEventListener('orientationchange', () => {
+    window.setTimeout(() => engine.applySize(), 120);
+  });
   document.addEventListener('visibilitychange', () => ambientAudio.setPaused(document.hidden));
 
   let lastTs = performance.now();
   let elapsed = 0;
 
+  const _focusProjVec = new THREE.Vector3();
+  const _focusUvVec = new THREE.Vector2();
   function tick(now) {
     requestAnimationFrame(tick);
     if (document.hidden) {
@@ -661,6 +692,7 @@ async function bootstrap() {
       }
     }
     updateStationBarUI(activeStop ? activeStop.sim : null);
+    lightingRig.updateTableStudioLight(activeStop ? activeStop.sim : null, dt);
 
     if (currentQualityId === 'high') {
       irradianceVolume.update(engine.camera.position);
@@ -668,7 +700,20 @@ async function bootstrap() {
     }
 
     const focusDist = engine.camera.position.distanceTo(cameraController.currentTarget);
-    engine.updateOptics(focusDist, dt, elapsed);
+    let focusBlurTarget = 0.0;
+    let focusCenterUv = null;
+    if (activeStop && !cameraController.isViewingNoticeBoard) {
+      focusBlurTarget = 0.76;
+      _focusProjVec
+        .set(activeStop.target[0] + 0.12, activeStop.target[1], activeStop.target[2] + 0.06)
+        .project(engine.camera);
+      _focusUvVec.set(
+        THREE.MathUtils.clamp(_focusProjVec.x * 0.5 + 0.5, 0.25, 0.72),
+        THREE.MathUtils.clamp(_focusProjVec.y * 0.5 + 0.5, 0.28, 0.72)
+      );
+      focusCenterUv = _focusUvVec;
+    }
+    engine.updateOptics(focusDist, dt, elapsed, focusBlurTarget, focusCenterUv);
     ambientAudio.setGustStrength(windowsAndSky?.getGustStrength?.() ?? 0.15);
 
     engine.render();
@@ -683,6 +728,7 @@ async function bootstrap() {
   const interactTargets = [
     ...registerMeshes,
     ...(clockHitMesh ? [clockHitMesh] : []),
+    ...(contributorsBoardMesh ? [contributorsBoardMesh] : []),
     ...labStations.interactables.map((entry) => entry.hitMesh),
   ];
 
@@ -717,6 +763,14 @@ async function bootstrap() {
     // 2. Click wall clock -> toggle Afternoon <-> Morning
     if (hitObj.userData?.interaction === 'toggle-lighting') {
       toggleLighting();
+      return;
+    }
+
+    // 2b. Click right Contributors Notice Board -> smoothly move camera to frame all posters
+    if (hitObj.userData?.interaction === 'contributors-board') {
+      setMenuOpen(false);
+      setCreditsOpen(false);
+      cameraController.flyToNoticeBoard(1.25);
       return;
     }
 
@@ -760,9 +814,20 @@ async function bootstrap() {
         return;
       }
 
+      if (hits.length && hits[0].object.userData?.interaction === 'contributors-board') {
+        canvas.style.cursor = 'pointer';
+        canvas.title = 'Click notice board: View Contributors';
+        return;
+      }
+
       const hoveredId = hits.length ? hits[0].object.userData?.simId : null;
       canvas.style.cursor = hoveredId ? 'pointer' : 'default';
-      canvas.title = '';
+      if (hoveredId) {
+        const hoveredSim = SIMS.find((s) => s.id === hoveredId);
+        canvas.title = hoveredSim ? `${hoveredSim.tableLabel}: ${hoveredSim.title}` : '';
+      } else {
+        canvas.title = '';
+      }
     },
     { passive: true }
   );

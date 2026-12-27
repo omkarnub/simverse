@@ -1,17 +1,44 @@
 /**
  * 1:1 SimVerse Preloader & Quality-Switch Transition Controller.
  *
- * - Initial Load: White full-screen SimVerse® preloader with staggered char blur-up,
+ * - Initial Load: White full-screen SimVerse® preloader with static brand wordmark,
  *   4px black progress bar + huge tabular-nums 0-100% counter tied smoothly to real
- *   3D classroom load progress. On 100%, loader content lifts out, the 3D hero stage
- *   opens from the center (inset(50% 34%) -> inset(37% 34%) -> inset(0% 0%)), and
- *   fires `onExpandAlmostDone` right before the expand completes so the 3D camera
- *   starts its smooth overhead-to-eye-level crane descent seamlessly.
- * - Graphics Switch: Reuses the exact same clean preloader curtain when switching
- *   Lite / Standard / High so shader compilation & High-mode asset loading happen
- *   smoothly behind the curtain with zero visual flicker.
+ *   3D classroom load progress. On 100%, loader content lifts out, the rectangular
+ *   3D hero portal glides smoothly from the bottom of the screen to dead center
+ *   (cubic-bezier(0.22, 1, 0.36, 1)), then expands full-screen (inset(37% 34%) ->
+ *   inset(0% 0%), expo.inOut), firing `onExpandAlmostDone` right as the expand
+ *   begins so the 3D camera starts its overhead-to-eye-level crane descent seamlessly.
+ * - Graphics Switch: Reuses the exact same clean preloader curtain & bottom-to-center
+ *   portal reveal when switching Lite / Standard / High.
  */
 const BRAND_MARK = 'SimVerse®';
+
+// Exact cubic-bezier(0.22, 1, 0.36, 1) ease for the bottom-to-center portal rise
+// (soft bottom entry, zero sudden pop, zero bounce, feather-soft settle into center)
+function makeCubicBezier(x1, y1, x2, y2) {
+  const cx = 3 * x1;
+  const bx = 3 * (x2 - x1) - cx;
+  const ax = 1 - cx - bx;
+  const cy = 3 * y1;
+  const by = 3 * (y2 - y1) - cy;
+  const ay = 1 - cy - by;
+  const sampleX = (t) => ((ax * t + bx) * t + cx) * t;
+  const sampleY = (t) => ((ay * t + by) * t + cy) * t;
+  const sampleDX = (t) => (3 * ax * t + 2 * bx) * t + cx;
+  return (x) => {
+    if (x <= 0) return 0;
+    if (x >= 1) return 1;
+    let t = x;
+    for (let i = 0; i < 6; i += 1) {
+      const err = sampleX(t) - x;
+      const d = sampleDX(t);
+      if (Math.abs(err) < 1e-5 || Math.abs(d) < 1e-6) break;
+      t -= err / d;
+    }
+    return sampleY(Math.max(0, Math.min(1, t)));
+  };
+}
+const EASE_PORTAL_RISE = makeCubicBezier(0.22, 1, 0.36, 1);
 
 function waitFrames(count = 2) {
   return new Promise((resolve) => {
@@ -46,10 +73,38 @@ export class Preloader {
     this._exitTl = null;
   }
 
+  _getPortalInset() {
+    const isPortrait = window.innerWidth / Math.max(1, window.innerHeight) < 0.85;
+    return isPortrait ? { v: 34, h: 16 } : { v: 37, h: 34 };
+  }
+
+  _parkPortalAtBottom() {
+    if (!this.heroStage) return;
+    const { v, h } = this._getPortalInset();
+    this.heroStage.style.willChange = 'clip-path, transform';
+    this.heroStage.style.clipPath = `inset(${v}% ${h}% ${v}% ${h}%)`;
+    if (window.gsap) {
+      window.gsap.set(this.heroStage, { y: '64vh', force3D: true });
+    } else {
+      this.heroStage.style.transform = 'translate3d(0, 64vh, 0)';
+    }
+  }
+
+  _clearPortalStyles() {
+    if (!this.heroStage) return;
+    this.heroStage.style.clipPath = 'none';
+    if (window.gsap) {
+      window.gsap.set(this.heroStage, { clearProps: 'transform' });
+    } else {
+      this.heroStage.style.transform = '';
+    }
+    this.heroStage.style.willChange = '';
+  }
 
   /**
    * Crisp editorial mask-reveal for top navigation (INDEX + 3-line menu bars)
    * and bottom-right progress cue right as the viewport transition finishes.
+   * The top-left SimVerse® brand badge stays permanently visible.
    */
   playChromeReveal() {
     this.gfxSwitcher?.classList.add('is-visible');
@@ -148,8 +203,8 @@ export class Preloader {
     this.rootEl.classList.remove('is-done');
     this.rootEl.style.opacity = '1';
     this.statusEl.textContent = '';
-    this.heroStage.style.clipPath = 'inset(50% 34% 50% 34%)';
     this.gfxSwitcher?.classList.remove('is-visible');
+    this._parkPortalAtBottom();
 
     this.displayProgress = 0;
     this.targetProgress = 0.08;
@@ -175,11 +230,11 @@ export class Preloader {
   }
 
   /**
-   * Completes the bar to 100%, plays the exact center-window -> full-screen clip-path expand,
-   * and fires `onExpandAlmostDone()` right as the expand is almost about to finish.
+   * Completes the bar to 100%, glides the rectangular portal smoothly from the bottom
+   * edge to dead center, then plays the full-screen clip-path expand and fires
+   * `onExpandAlmostDone()` right as the expansion begins.
    */
   async finishAndReveal({ onExpandAlmostDone, onComplete } = {}) {
-    // Allow bar to smoothly reach 100%
     this.targetProgress = 1.0;
     await new Promise((resolve) => {
       const check = () => {
@@ -197,12 +252,12 @@ export class Preloader {
     });
     this._stopSmoothTicker();
 
-    // Ensure 2 live WebGL frames are rendered cleanly before opening the clip window
+    // Ensure 2 live WebGL frames are rendered cleanly before revealing the portal
     await waitFrames(2);
 
     const gsap = window.gsap;
     if (!gsap || this.prefersReducedMotion) {
-      this.heroStage.style.clipPath = 'none';
+      this._clearPortalStyles();
       this.rootEl.classList.add('is-done');
       document.body.classList.remove('is-locked');
       this.playChromeReveal();
@@ -217,14 +272,15 @@ export class Preloader {
     return new Promise((resolve) => {
       if (this._exitTl) this._exitTl.kill();
 
-      const win = { v: 50, h: 34 };
+      const win = this._getPortalInset();
       const applyClip = () => {
         this.heroStage.style.clipPath = `inset(${win.v}% ${win.h}% ${win.v}% ${win.h}%)`;
       };
+      this._parkPortalAtBottom();
 
       this._exitTl = gsap.timeline({
         onComplete: () => {
-          this.heroStage.style.clipPath = 'none';
+          this._clearPortalStyles();
           this.rootEl.classList.add('is-done');
           document.body.classList.remove('is-locked');
           this.playChromeReveal();
@@ -236,14 +292,14 @@ export class Preloader {
       this._exitTl
         // 1. Preloader content exits upward
         .to(this.flParts, { y: -48, opacity: 0, duration: 0.5, stagger: 0.06, ease: 'power3.in' }, 0)
-        // 2. Center window opens vertically
-        .to(win, { v: 37, duration: 0.8, ease: 'expo.out', onUpdate: applyClip }, 0.45)
-        // 3. Window expands full-screen (1.30s -> 2.35s)
-        .to(win, { v: 0, h: 0, duration: 1.05, ease: 'expo.inOut', onUpdate: applyClip }, 1.3)
-        // 4. Start smooth top-to-eye-level crane shot together with the full-screen expand (1.30s)
+        // 2. Rectangular portal glides smoothly from bottom edge to dead center
+        .to(this.heroStage, { y: '0vh', duration: 0.90, ease: EASE_PORTAL_RISE, force3D: true }, 0.42)
+        // 3. Portal expands full-screen (1.35s -> 2.40s)
+        .to(win, { v: 0, h: 0, duration: 1.05, ease: 'expo.inOut', onUpdate: applyClip }, 1.35)
+        // 4. Start smooth top-to-eye-level crane shot together with the full-screen expand
         .call(() => {
           onExpandAlmostDone?.();
-        }, null, 1.3);
+        }, null, 1.35);
     });
   }
 
@@ -256,7 +312,6 @@ export class Preloader {
 
     const gsap = window.gsap;
     document.body.classList.add('is-locked');
-    this.gfxSwitcher?.classList.remove('is-visible');
     this.topNav?.classList.remove('is-visible');
     this.railProgress?.classList.remove('is-visible');
 
@@ -274,7 +329,7 @@ export class Preloader {
       gsap.set(this.flParts, { clearProps: 'all' });
       this.rootEl.style.zIndex = '1002';
       gsap.set(this.rootEl, { opacity: 0 });
-      this.heroStage.style.clipPath = 'none';
+      this._clearPortalStyles();
 
       // Smooth fade-in of the white preloader OVER the current 3D frame
       await new Promise((resolve) => {
@@ -286,8 +341,8 @@ export class Preloader {
         });
       });
 
-      // Now clip hero stage to center start and drop curtain zIndex back to 1000 so hero expands on top
-      this.heroStage.style.clipPath = 'inset(50% 34% 50% 34%)';
+      // Park rectangular portal at bottom and drop curtain zIndex back to 1000 so hero rises on top
+      this._parkPortalAtBottom();
       this.rootEl.style.zIndex = '';
     } else {
       this.rootEl.style.opacity = '1';
@@ -320,7 +375,7 @@ export class Preloader {
       this._stopSmoothTicker();
 
       if (!gsap || this.prefersReducedMotion) {
-        this.heroStage.style.clipPath = 'none';
+        this._clearPortalStyles();
         this.rootEl.classList.add('is-done');
         document.body.classList.remove('is-locked');
         this.playChromeReveal();
@@ -331,14 +386,15 @@ export class Preloader {
       await new Promise((r) => setTimeout(r, 90));
 
       await new Promise((resolve) => {
-        const win = { v: 50, h: 34 };
+        const win = this._getPortalInset();
         const applyClip = () => {
           this.heroStage.style.clipPath = `inset(${win.v}% ${win.h}% ${win.v}% ${win.h}%)`;
         };
+        this._parkPortalAtBottom();
 
         this._exitTl = gsap.timeline({
           onComplete: () => {
-            this.heroStage.style.clipPath = 'none';
+            this._clearPortalStyles();
             this.rootEl.classList.add('is-done');
             document.body.classList.remove('is-locked');
             this.playChromeReveal();
@@ -349,8 +405,8 @@ export class Preloader {
 
         this._exitTl
           .to(this.flParts, { y: -38, opacity: 0, duration: 0.36, stagger: 0.04, ease: 'power3.in' }, 0)
-          .to(win, { v: 37, duration: 0.52, ease: 'expo.out', onUpdate: applyClip }, 0.32)
-          .to(win, { v: 0, h: 0, duration: 0.78, ease: 'expo.inOut', onUpdate: applyClip }, 0.86);
+          .to(this.heroStage, { y: '0vh', duration: 0.68, ease: EASE_PORTAL_RISE, force3D: true }, 0.30)
+          .to(win, { v: 0, h: 0, duration: 0.78, ease: 'expo.inOut', onUpdate: applyClip }, 1.00);
       });
     }
   }

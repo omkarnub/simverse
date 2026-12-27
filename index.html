@@ -6,6 +6,11 @@
   <meta name="theme-color" content="#ffffff" />
   <title>SimVerse — Virtual Engineering Mechanics Classroom</title>
   <meta name="description" content="An interactive 3D Engineering Mechanics classroom housing virtual physics simulations." />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <meta property="og:title" content="SimVerse — Virtual Engineering Mechanics Classroom" />
+  <meta property="og:description" content="Walk into an interactive 3D Engineering Mechanics classroom with 9 virtual lab stations." />
+  <meta property="og:type" content="website" />
+  <meta name="twitter:card" content="summary_large_image" />
 
   <link rel="preload" href="/fonts/GorideSans-Regular.otf" as="font" type="font/otf" crossorigin />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -50,6 +55,9 @@
       tabindex="0"
       aria-label="SimVerse 3D Engineering Mechanics Classroom. Scroll or press W, A, S, D or Arrow keys to move through the classroom."
     ></canvas>
+
+    <!-- Permanent Top-Left SimVerse® Brand Badge (mirrors preloader wordmark) -->
+    <a href="#" class="brand-badge" id="brand-badge" aria-label="SimVerse Home">SimVerse®</a>
 
     <!-- Minimal Top-Right Navigation: INDEX hyperlink + 3-line Menu -->
     <header class="top-nav" id="top-nav">
@@ -107,16 +115,20 @@
         <h2 class="credits-title">Contributors</h2>
         <dl class="credits-list">
           <div>
-            <dt>Lead Developer</dt>
-            <dd>Omkar Singh</dd>
+            <dt>Omkar Singh</dt>
+            <dd>Coefficient of Friction · Classroom 3D Model</dd>
           </div>
           <div>
-            <dt>Contributors</dt>
-            <dd>Mugdha Jagtap · Pranav Kotkar · Aayushi Mhaskar · Piyush Gupta · Harshit Sankhe · Pushkar</dd>
+            <dt>Harshit Sankhe</dt>
+            <dd>Beam Reaction · Coefficient of Restitution · Impulse Momentum</dd>
           </div>
           <div>
-            <dt>Faculty Mentor</dt>
-            <dd>Mr. Avinash Chavan — Dept. of Engineering Mechanics</dd>
+            <dt>Team</dt>
+            <dd>Pranav Kotkar (Bell Crank Lever) · Shravani Shinde (Lami's Theorem) · Pushkar Bhangale (Polygon Law of Forces) · Divyangana Patil (Projectile Motion) · Jeet Macchi (Trusses) · Kartik Gupta (ICR Slider Crank)</dd>
+          </div>
+          <div>
+            <dt>Guiding Faculty</dt>
+            <dd>Avinash Chavan — Dept. of Engineering Mechanics</dd>
           </div>
         </dl>
         <a href="#" class="station-link station-link--secondary" id="credits-close-link">Close</a>
@@ -133,10 +145,11 @@
         <p class="hero-subline">
           <span class="reveal-mask"><span class="reveal-inner">A virtual classroom built around interactive simulations.</span></span>
         </p>
-        <p class="hero-hint" aria-label="Navigation controls: Scroll, W A S D, Arrow keys, or Esc to pause">
+        <p class="hero-hint" aria-label="Navigation controls: Scroll, swipe, Arrow keys, or Esc to pause">
           <span class="reveal-mask reveal-mask--inline"><span class="reveal-inner hero-hint-inner">
             <span class="hero-hint-dot" aria-hidden="true"></span>
-            Scroll &nbsp;·&nbsp; <kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> &nbsp;·&nbsp; <kbd>ESC</kbd> Stop
+            <span class="hint-desktop">Scroll &nbsp;·&nbsp; <kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> &nbsp;·&nbsp; <kbd>ESC</kbd> Stop</span>
+            <span class="hint-touch">Swipe ↑↓ &nbsp;·&nbsp; Tap register or tables</span>
           </span></span>
         </p>
       </div>

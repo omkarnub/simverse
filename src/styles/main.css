@@ -43,6 +43,14 @@ body {
   font-family: var(--font-body);
   -webkit-font-smoothing: antialiased;
   overflow: hidden;
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button,
+a,
+canvas {
+  -webkit-tap-highlight-color: transparent;
 }
 
 body.is-locked {
@@ -231,8 +239,8 @@ body.is-locked {
    ========================================================================== */
 .hero-captions {
   position: fixed;
-  left: clamp(24px, 3.6vw, 56px);
-  bottom: clamp(26px, 4.2vh, 52px);
+  left: calc(clamp(20px, 3.6vw, 56px) + env(safe-area-inset-left, 0px));
+  bottom: calc(clamp(24px, 4.2vh, 52px) + env(safe-area-inset-bottom, 0px));
   z-index: 16;
   width: min(640px, 84vw);
   pointer-events: none;
@@ -519,12 +527,38 @@ body.is-locked {
 }
 
 /* ==========================================================================
+   PERMANENT TOP-LEFT SIMVERSE® BRAND BADGE (matches preloader .fl-brand)
+   ========================================================================== */
+.brand-badge {
+  position: fixed;
+  top: calc(clamp(18px, 3vw, 34px) + env(safe-area-inset-top, 0px));
+  left: calc(clamp(18px, 3.4vw, 44px) + env(safe-area-inset-left, 0px));
+  z-index: 30;
+  text-decoration: none;
+  font-family: 'Inter', sans-serif;
+  font-weight: 400;
+  font-size: clamp(19px, 2vw, 24px);
+  letter-spacing: -0.05em;
+  line-height: 1.1;
+  color: var(--ink-light);
+  text-shadow: 0 1px 12px rgba(0, 0, 0, 0.52);
+  opacity: 1;
+  pointer-events: auto;
+  user-select: none;
+  transition: opacity 0.2s ease;
+}
+
+.brand-badge:hover {
+  opacity: 0.78;
+}
+
+/* ==========================================================================
    MINIMAL TOP-RIGHT NAVIGATION: INDEX HYPERLINK + 3-LINE HYPERLINK MENU
    ========================================================================== */
 .top-nav {
   position: fixed;
-  top: clamp(20px, 3vw, 34px);
-  right: clamp(22px, 3.4vw, 44px);
+  top: calc(clamp(18px, 3vw, 34px) + env(safe-area-inset-top, 0px));
+  right: calc(clamp(18px, 3.4vw, 44px) + env(safe-area-inset-right, 0px));
   z-index: 30;
   display: flex;
   align-items: center;
@@ -876,8 +910,8 @@ body.is-locked {
 /* Subtle Minimal Journey Progress Cue (Bottom-Right Hairline + Stop Readout) */
 .rail-progress {
   position: fixed;
-  right: clamp(22px, 3.4vw, 44px);
-  bottom: clamp(24px, 3.6vh, 42px);
+  right: calc(clamp(18px, 3.4vw, 44px) + env(safe-area-inset-right, 0px));
+  bottom: calc(clamp(20px, 3.6vh, 42px) + env(safe-area-inset-bottom, 0px));
   z-index: 24;
   display: inline-flex;
   align-items: center;
@@ -922,13 +956,49 @@ body.is-locked {
   will-change: transform;
 }
 
+.hint-touch {
+  display: none;
+}
+
+@media (hover: none) and (pointer: coarse) {
+  .hint-desktop {
+    display: none;
+  }
+  .hint-touch {
+    display: inline;
+  }
+}
+
+/* Tablets & narrow desktop split-screen */
+@media (max-width: 1120px) and (min-width: 761px) {
+  .station-side {
+    width: min(44vw, 430px);
+    padding: 0 28px 0 56px;
+  }
+  .hero-captions {
+    width: min(540px, 78vw);
+  }
+}
+
+/* Portrait phones & small tablets */
 @media (max-width: 760px) {
   .hero-captions {
-    bottom: 64px;
+    width: calc(100vw - 36px);
+    left: calc(18px + env(safe-area-inset-left, 0px));
+    bottom: calc(58px + env(safe-area-inset-bottom, 0px));
   }
-  .rail-progress {
-    bottom: 20px;
-    right: 20px;
+  .hero-title {
+    font-size: clamp(1.48rem, 6.2vw, 2.1rem);
+  }
+  .hero-title--step {
+    font-size: clamp(1.8rem, 7.6vw, 2.5rem);
+  }
+  .hero-subline {
+    font-size: 0.88rem;
+  }
+  .top-menu {
+    min-width: 214px;
+    padding: 18px 20px;
   }
   .station-side {
     left: 0;
@@ -936,13 +1006,79 @@ body.is-locked {
     top: auto;
     bottom: 0;
     width: auto;
-    padding: 48px 20px 68px 20px;
+    padding: 42px 20px calc(54px + env(safe-area-inset-bottom, 0px)) 20px;
     background: linear-gradient(
       0deg,
-      rgba(10, 8, 6, 0.34) 0%,
-      rgba(10, 8, 6, 0.12) 55%,
+      rgba(10, 8, 6, 0.56) 0%,
+      rgba(10, 8, 6, 0.24) 62%,
       rgba(10, 8, 6, 0) 100%
     );
+  }
+  .station-title {
+    font-size: clamp(1.28rem, 5.4vw, 1.75rem);
+  }
+  .station-caption {
+    font-size: 0.84rem;
+    margin-top: 6px;
+  }
+  .station-links {
+    margin-top: 12px;
+    gap: 18px;
+  }
+  .rail-progress {
+    bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+    right: calc(18px + env(safe-area-inset-right, 0px));
+  }
+  .rail-progress-track {
+    width: 48px;
+  }
+}
+
+/* Compact phones (e.g. iPhone SE / 360px Android) */
+@media (max-width: 400px) {
+  .hero-title {
+    font-size: 1.35rem;
+  }
+  .station-title {
+    font-size: 1.18rem;
+  }
+  .rail-progress-label {
+    font-size: 0.58rem;
+  }
+}
+
+/* Short landscape phones */
+@media (max-height: 500px) and (orientation: landscape) {
+  .hero-captions {
+    bottom: 18px;
+    width: min(460px, 68vw);
+  }
+  .hero-title {
+    font-size: 1.45rem;
+  }
+  .hero-subline {
+    font-size: 0.82rem;
+    margin-top: 4px;
+  }
+  .hero-hint {
+    margin-top: 8px;
+  }
+  .station-side {
+    width: min(44vw, 380px);
+    padding: 0 22px 0 36px;
+  }
+  .station-title {
+    font-size: 1.25rem;
+  }
+}
+
+/* Ultrawide monitors */
+@media (min-width: 1800px) {
+  .hero-captions {
+    width: 720px;
+  }
+  .station-side {
+    width: 520px;
   }
 }
 
