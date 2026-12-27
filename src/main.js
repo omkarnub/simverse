@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { QUALITY_PRESETS, getSavedQuality, saveQuality } from './config/quality.js';
 import { LIGHTING_MODES, DEFAULT_LIGHTING_MODE } from './config/lighting.js';
 import { SIMS } from './config/sims.js';
+import { createMobileIndex } from './ui/MobileIndex.js';
 
 import { Engine } from './core/Engine.js';
 import { ModelLoader } from './core/ModelLoader.js';
@@ -610,6 +611,8 @@ async function bootstrap() {
 
   const _focusProjVec = new THREE.Vector3();
   const _focusUvVec = new THREE.Vector2();
+  const updateMobileIndex = createMobileIndex((id) => flyToExperimentById(id), cameraController);
+
   function tick(now) {
     requestAnimationFrame(tick);
     if (document.hidden) {
@@ -678,6 +681,8 @@ async function bootstrap() {
       teacherRegister.setOpenProgress(regAmt);
       if (regAmt < 0.72 && registerSelectedIndex !== -1) registerSelectedIndex = -1;
     }
+
+    updateMobileIndex(cameraController.getRailProgress());
 
     // Act 3 (0.465 -> 0.91): Display right-side experiment typography beside the active 3D model
     let activeStop = null;

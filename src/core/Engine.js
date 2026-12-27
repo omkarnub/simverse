@@ -613,7 +613,11 @@ export class Engine {
       this.highComposer.setPixelRatio(dpr);
       this.highComposer.setSize(w, h);
     } else {
-      const dpr = Math.min(window.devicePixelRatio || 1, this.quality.maxDpr);
+      // Lite: cap total pixels too, so large or weak screens are not overloaded
+      let dpr = Math.min(window.devicePixelRatio || 1, this.quality.maxDpr);
+      if (this.quality.id === 'lite') {
+        dpr = Math.min(dpr, Math.sqrt(1600000 / (w * h))) * (this.liteScale || 1);
+      }
       this.renderer.setPixelRatio(dpr);
       this.renderer.setSize(w, h, false);
       this.composer.setPixelRatio(dpr);
@@ -622,7 +626,27 @@ export class Engine {
     }
   }
 
+  // Lite only: drop resolution on slow devices, never below 70% of the target
+  adaptLite() {
+    if (this.quality.id !== 'lite') return;
+    const now = performance.now();
+    const ms = now - (this._last || now);
+    this._last = now;
+    if (ms <= 0 || ms > 250) return; // tab switch or loading stall
+    this._sum = (this._sum || 0) + ms;
+    this._n = (this._n || 0) + 1;
+    if (this._n < 90) return;
+    const avg = this._sum / this._n;
+    this._sum = this._n = 0;
+    const scale = this.liteScale || 1;
+    if (avg > 24 && scale > 0.7) {
+      this.liteScale = Math.max(0.7, scale - 0.15);
+      this.applySize();
+    }
+  }
+
   render() {
+    this.adaptLite();
     if (this.quality.id === 'high' && this.highComposer) {
       this.highComposer.render();
     } else if (this.quality.bloom) {
