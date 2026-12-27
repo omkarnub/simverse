@@ -51,7 +51,7 @@ export class ChalkboardWriter {
 
     this.baseTexture = new THREE.CanvasTexture(this.baseCanvas);
     this.baseTexture.colorSpace = THREE.SRGBColorSpace;
-    this.baseTexture.anisotropy = 16;
+    this.baseTexture.anisotropy = window.innerWidth <= 768 ? 4 : 16;
 
     // 2. Full 2048x1024 multi-color dry-chalk artwork texture (uploaded once, refreshed once when Caveat loads)
     this.artCanvas = document.createElement('canvas');
@@ -59,7 +59,7 @@ export class ChalkboardWriter {
     this.artCanvas.height = BOARD_H;
     this.artTexture = new THREE.CanvasTexture(this.artCanvas);
     this.artTexture.colorSpace = THREE.SRGBColorSpace;
-    this.artTexture.anisotropy = 16;
+    this.artTexture.anisotropy = window.innerWidth <= 768 ? 4 : 16;
 
     // 3. 1024x512 linear reveal-timestamp map (R channel encodes normalized draw time 0.01..0.98)
     this.revealCanvas = document.createElement('canvas');
@@ -128,7 +128,12 @@ export class ChalkboardWriter {
         document.fonts.load('500 54px "Caveat"'),
       ])
         .then(() => {
-          this._bakeStaticArtAndRevealMap();
+          const run = () => this._bakeStaticArtAndRevealMap();
+          if (typeof window.__simverseWhenScrollIdle === 'function') {
+            window.__simverseWhenScrollIdle(run);
+          } else {
+            run();
+          }
         })
         .catch(() => {});
     }

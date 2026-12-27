@@ -798,8 +798,14 @@ export function buildLabStations(scene) {
     group,
     interactables,
     setHovered() {},
-    update(elapsed) {
-      animated.forEach((fn) => fn(elapsed));
+    update(elapsed, activeSimIdx = -1, isLite = false) {
+      for (let i = 0; i < animated.length; i++) {
+        if (isLite) {
+          const near = activeSimIdx < 0 ? i < 3 : Math.abs(i - activeSimIdx) <= 1;
+          if (!near) continue;
+        }
+        animated[i](elapsed);
+      }
     },
   };
 }

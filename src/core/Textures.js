@@ -627,7 +627,7 @@ export function createContributorsBoardTexture() {
 
   const map = new THREE.CanvasTexture(c);
   map.colorSpace = THREE.SRGBColorSpace;
-  map.anisotropy = 16;
+  map.anisotropy = typeof window !== 'undefined' && window.innerWidth <= 768 ? 4 : 16;
 
   const bumpMap = new THREE.CanvasTexture(bc);
   bumpMap.anisotropy = 8;
@@ -1307,11 +1307,18 @@ export function createContributorsBoardTexture() {
 
   paintBoard(true);
 
-  // Re-render automatically once handwritten Patrick Hand webfont finishes loading
+  // Re-render automatically once handwritten Patrick Hand webfont finishes loading (never mid-scroll)
   if (typeof document !== 'undefined' && document.fonts && document.fonts.load) {
     document.fonts
       .load('400 72px "Patrick Hand"')
-      .then(() => paintBoard(false))
+      .then(() => {
+        const run = () => paintBoard(false);
+        if (typeof window !== 'undefined' && typeof window.__simverseWhenScrollIdle === 'function') {
+          window.__simverseWhenScrollIdle(run);
+        } else {
+          run();
+        }
+      })
       .catch(() => {});
   }
 

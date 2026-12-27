@@ -49,18 +49,51 @@ async function bootstrap() {
   }
   const cameraController = new CameraController(engine.camera, canvas);
   cameraController.snapToIntroTop();
+
+  // Defer late font re-bakes until user is NOT actively scrolling (prevents mid-scroll freezes on mobile)
+  window.__simverseWhenScrollIdle = (fn) => {
+    const tryRun = () => {
+      const scrolling =
+        Math.abs(cameraController.targetProgress - cameraController.smoothProgress) > 0.001 ||
+        cameraController.isAnimating;
+      if (scrolling) {
+        window.setTimeout(tryRun, 250);
+        return;
+      }
+      if (typeof window.requestIdleCallback === 'function') {
+        window.requestIdleCallback(() => fn(), { timeout: 1200 });
+      } else {
+        window.setTimeout(fn, 60);
+      }
+    };
+    tryRun();
+  };
+
   const loader = new ModelLoader(engine.renderer);
+  loader.maxAnisotropy = qualityConfig.id === 'lite' ? 4 : 8;
   const ambientAudio = new AmbientAudio();
 
-  // 2. Lighting Rig, Room Shell, High-Mode HDRI Sky, Baked GI/Probes, Wear & Volumetric Sun
+  // 2. Lighting Rig & Room Shell (High-mode systems are lazy-instantiated ONLY when High is active)
   const lightingRig = new LightingRig(engine.scene, engine, qualityConfig);
   const roomShell = buildRoomShell(engine.scene);
-  const highModeShell = new HighModeShell(engine.scene, loader, engine);
-  const irradianceVolume = new IrradianceVolume(engine.scene);
-  const reflectionProbes = new ReflectionProbeManager(engine);
-  const highMaterials = new HighMaterialsAndDecals(engine.scene);
-  const highLivedInProps = new HighLivedInProps(engine.scene, loader);
-  const volumetricSun = new VolumetricSunAndDust(engine.scene);
+  let highModeShell = null;
+  let irradianceVolume = null;
+  let reflectionProbes = null;
+  let highMaterials = null;
+  let highLivedInProps = null;
+  let volumetricSun = null;
+
+  function ensureHighSystems() {
+    if (!highModeShell) highModeShell = new HighModeShell(engine.scene, loader, engine);
+    if (!irradianceVolume) irradianceVolume = new IrradianceVolume(engine.scene);
+    if (!reflectionProbes) reflectionProbes = new ReflectionProbeManager(engine);
+    if (!highMaterials) highMaterials = new HighMaterialsAndDecals(engine.scene);
+    if (!highLivedInProps) highLivedInProps = new HighLivedInProps(engine.scene, loader);
+    if (!volumetricSun) volumetricSun = new VolumetricSunAndDust(engine.scene);
+  }
+  if (currentQualityId === 'high') {
+    ensureHighSystems();
+  }
   const labStations = buildLabStations(engine.scene);
 
   let windowsAndSky = null;
@@ -71,6 +104,7 @@ async function bootstrap() {
     roomShell.applyHighModeLook(isHigh, currentLightingId);
 
     if (isHigh) {
+      ensureHighSystems();
       volumetricSun.setActive(true);
       volumetricSun.applyLighting(currentLightingId, lightingRig.sun.position, lightingRig.sun.target.position);
       try {
@@ -111,12 +145,12 @@ async function bootstrap() {
       }
     } else {
       roomShell.setBakedShellActive(false);
-      volumetricSun.setActive(false);
-      highModeShell.setActive(false);
-      irradianceVolume.setActive(false);
-      reflectionProbes.setActive(false);
-      highMaterials.setActive(false);
-      highLivedInProps.setActive(false);
+      volumetricSun?.setActive(false);
+      highModeShell?.setActive(false);
+      irradianceVolume?.setActive(false);
+      reflectionProbes?.setActive(false);
+      highMaterials?.setActive(false);
+      highLivedInProps?.setActive(false);
       classroomFurniture?.syncHighModels?.(false);
       windowsAndSky?.setHdrSkyActive(false);
     }
@@ -127,6 +161,7 @@ async function bootstrap() {
     currentQualityId = nextId;
     saveQuality(nextId);
     const nextCfg = QUALITY_PRESETS[nextId];
+    loader.maxAnisotropy = nextId === 'lite' ? 4 : 8;
     engine.applyQuality(nextCfg);
     lightingRig.applyQuality(nextCfg);
     windowsAndSky?.applyQuality(nextCfg);
@@ -149,6 +184,7 @@ async function bootstrap() {
       .playQualityTransition(nextCfg.label, async () => {
         currentLightingId = nextLightingId;
         if (currentQualityId === 'high') {
+          ensureHighSystems();
           await Promise.all([
             highModeShell.ensureModeAssets(currentLightingId),
             reflectionProbes.ensureModeProbes(currentLightingId),
@@ -157,13 +193,13 @@ async function bootstrap() {
         lightingRig.applyMode(currentLightingId);
         windowsAndSky?.applyLighting(currentLightingId);
         roomShell.applyHighModeLook(currentQualityId === 'high', currentLightingId);
-        highModeShell.applyLighting(currentLightingId);
+        highModeShell?.applyLighting(currentLightingId);
         if (currentQualityId === 'high') {
-          irradianceVolume.applyLighting(currentLightingId);
-          irradianceVolume.update(engine.camera.position);
-          reflectionProbes.applyLighting(currentLightingId);
-          reflectionProbes.update(engine.camera.position);
-          volumetricSun.applyLighting(currentLightingId, lightingRig.sun.position, lightingRig.sun.target.position);
+          irradianceVolume?.applyLighting(currentLightingId);
+          irradianceVolume?.update(engine.camera.position);
+          reflectionProbes?.applyLighting(currentLightingId);
+          reflectionProbes?.update(engine.camera.position);
+          volumetricSun?.applyLighting(currentLightingId, lightingRig.sun.position, lightingRig.sun.target.position);
           engine.resetTemporalAccumulation();
         }
       })
@@ -645,8 +681,11 @@ async function bootstrap() {
     roomShell.update(dt);
     chalkboardWriter?.update(dt);
     windowsAndSky?.update(elapsed);
-    volumetricSun.update(elapsed);
-    labStations.update(elapsed);
+    if (currentQualityId === 'high') volumetricSun?.update(elapsed);
+    const estSimIdx = cameraController.currentStopIndex >= 4 && cameraController.currentStopIndex <= 12
+      ? cameraController.currentStopIndex - 4
+      : -1;
+    labStations.update(elapsed, estSimIdx, currentQualityId === 'lite');
 
     const railProgress = cameraController.getRailProgress();
 
@@ -719,8 +758,8 @@ async function bootstrap() {
     lightingRig.updateTableStudioLight(activeStop ? activeStop.sim : null, dt);
 
     if (currentQualityId === 'high') {
-      irradianceVolume.update(engine.camera.position);
-      reflectionProbes.update(engine.camera.position);
+      irradianceVolume?.update(engine.camera.position);
+      reflectionProbes?.update(engine.camera.position);
     }
 
     const focusDist = engine.camera.position.distanceTo(cameraController.currentTarget);
@@ -809,6 +848,7 @@ async function bootstrap() {
   canvas.addEventListener(
     'pointermove',
     (e) => {
+      if (e.pointerType === 'touch') return; // never raycast during touch scroll swipes
       const now = performance.now();
       if (now - lastHoverRaycastTs < 60) return;
       lastHoverRaycastTs = now;

@@ -216,57 +216,69 @@ export async function buildClassroomFurniture(scene, loader, qualityConfig) {
       .catch(() => {}),
   ];
 
-  if (openBookTransforms.length) {
-    tasks.push(
-      loader
-        .createInstancedGroup('open_book.glb', openBookTransforms, {
-          width: 0.29,
-          castShadow: true,
-          receiveShadow: true,
-        })
-        .then((g) => tier2Group.add(g))
-        .catch(() => {})
-    );
+  let tier2Loaded = false;
+  let tier3Loaded = false;
+
+  async function ensureTier2Loaded() {
+    if (tier2Loaded) return;
+    tier2Loaded = true;
+    const t2 = [];
+    if (openBookTransforms.length) {
+      t2.push(
+        loader
+          .createInstancedGroup('open_book.glb', openBookTransforms, {
+            width: 0.29,
+            castShadow: true,
+            receiveShadow: true,
+          })
+          .then((g) => tier2Group.add(g))
+          .catch(() => {})
+      );
+    }
+    if (closedBookTransforms.length) {
+      t2.push(
+        loader
+          .createInstancedGroup('book.glb', closedBookTransforms, {
+            width: 0.22,
+            castShadow: true,
+            receiveShadow: true,
+          })
+          .then((g) => tier2Group.add(g))
+          .catch(() => {})
+      );
+    }
+    if (backpackTransforms.length) {
+      t2.push(
+        loader
+          .createInstancedGroup('backpack.glb', backpackTransforms, {
+            height: 0.42,
+            castShadow: true,
+            receiveShadow: true,
+          })
+          .then((g) => tier2Group.add(g))
+          .catch(() => {})
+      );
+    }
+    await Promise.all(t2);
   }
 
-  if (closedBookTransforms.length) {
-    tasks.push(
-      loader
-        .createInstancedGroup('book.glb', closedBookTransforms, {
-          width: 0.22,
-          castShadow: true,
-          receiveShadow: true,
-        })
-        .then((g) => tier2Group.add(g))
-        .catch(() => {})
-    );
-  }
-
-  if (backpackTransforms.length) {
-    tasks.push(
-      loader
-        .createInstancedGroup('backpack.glb', backpackTransforms, {
-          height: 0.42,
-          castShadow: true,
-          receiveShadow: true,
-        })
-        .then((g) => tier2Group.add(g))
-        .catch(() => {})
-    );
-  }
-
-  if (waterBottleTransforms.length) {
-    tasks.push(
-      loader
+  async function ensureTier3Loaded() {
+    if (tier3Loaded) return;
+    tier3Loaded = true;
+    if (waterBottleTransforms.length) {
+      await loader
         .createInstancedGroup('water-bottle.glb', waterBottleTransforms, {
           height: 0.19,
           castShadow: true,
           receiveShadow: true,
         })
         .then((g) => tier3Group.add(g))
-        .catch(() => {})
-    );
+        .catch(() => {});
+    }
   }
+
+  if (qualityConfig.propTier >= 2) tasks.push(ensureTier2Loaded());
+  if (qualityConfig.propTier >= 3) tasks.push(ensureTier3Loaded());
 
   await Promise.all(tasks);
   scene.add(group);
@@ -337,6 +349,8 @@ export async function buildClassroomFurniture(scene, loader, qualityConfig) {
     applyQuality(q) {
       tier2Group.visible = q.propTier >= 2;
       tier3Group.visible = q.propTier >= 3;
+      if (q.propTier >= 2) ensureTier2Loaded();
+      if (q.propTier >= 3) ensureTier3Loaded();
     },
     syncHighModels,
   };

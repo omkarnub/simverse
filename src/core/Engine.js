@@ -336,33 +336,16 @@ export class Engine {
     this.scene.environmentIntensity = qualityConfig.envIntensity;
 
     // -------------------------------------------------------------------------
-    // Standard / Lite EffectComposer
-    // - Standard: renderPass -> bloomPass -> gradePass -> outputPass (with MSAA)
-    // - Lite: renderPass -> gradePass -> outputPass (no bloom blur pyramid)
-    this.composer = new EffectComposer(this.renderer);
-    const stdSamples = qualityConfig.id === 'standard'
-      ? Math.min(4, this.renderer.capabilities.maxSamples || 0)
-      : 0;
-    this.composer.renderTarget1.samples = stdSamples;
-    this.composer.renderTarget2.samples = stdSamples;
-
-    this.renderPass = new RenderPass(this.scene, this.camera);
-    this.bloomPass = new UnrealBloomPass(
-      new THREE.Vector2(window.innerWidth, window.innerHeight),
-      0.28,
-      0.64,
-      1.28
-    );
-    this.bloomPass.enabled = !!qualityConfig.bloom;
-
-    this.gradePass = new ShaderPass(PhotographicGradeShader);
-    this.gradePass.enabled = !!qualityConfig.bloom;
-    this.outputPass = new OutputPass();
-
-    this.composer.addPass(this.renderPass);
-    this.composer.addPass(this.bloomPass);
-    this.composer.addPass(this.gradePass);
-    this.composer.addPass(this.outputPass);
+    // Standard EffectComposer (lazy-built only when Standard is active so Lite never
+    // allocates unused bloom/composer GPU framebuffers)
+    this.composer = null;
+    this.renderPass = null;
+    this.bloomPass = null;
+    this.gradePass = null;
+    this.outputPass = null;
+    if (qualityConfig.id === 'standard') {
+      this._ensureStandardPipeline();
+    }
 
     // -------------------------------------------------------------------------
     // High-mode dedicated EffectComposer (lazy-built only when High is active)
@@ -396,6 +379,32 @@ export class Engine {
       e.preventDefault();
     };
     this.canvas.addEventListener('webglcontextlost', this.onContextLost);
+  }
+
+  _ensureStandardPipeline() {
+    if (this.composer) return;
+    this.composer = new EffectComposer(this.renderer);
+    const stdSamples = Math.min(4, this.renderer.capabilities.maxSamples || 0);
+    this.composer.renderTarget1.samples = stdSamples;
+    this.composer.renderTarget2.samples = stdSamples;
+
+    this.renderPass = new RenderPass(this.scene, this.camera);
+    this.bloomPass = new UnrealBloomPass(
+      new THREE.Vector2(window.innerWidth, window.innerHeight),
+      0.28,
+      0.64,
+      1.28
+    );
+    this.bloomPass.enabled = !!this.quality.bloom;
+
+    this.gradePass = new ShaderPass(PhotographicGradeShader);
+    this.gradePass.enabled = !!this.quality.bloom;
+    this.outputPass = new OutputPass();
+
+    this.composer.addPass(this.renderPass);
+    this.composer.addPass(this.bloomPass);
+    this.composer.addPass(this.gradePass);
+    this.composer.addPass(this.outputPass);
   }
 
   _ensureHighPipeline() {
@@ -601,10 +610,9 @@ export class Engine {
       if (this.highBloomPass) this.highBloomPass.enabled = !!qualityConfig.bloom;
       if (this.highGradePass) this.highGradePass.enabled = !!qualityConfig.lensEffects;
       if (this.highSmaaPass) this.highSmaaPass.enabled = !!qualityConfig.smaa;
-    } else {
-      const stdSamples = qualityConfig.id === 'standard'
-        ? Math.min(4, this.renderer.capabilities.maxSamples || 0)
-        : 0;
+    } else if (qualityConfig.id === 'standard') {
+      this._ensureStandardPipeline();
+      const stdSamples = Math.min(4, this.renderer.capabilities.maxSamples || 0);
       if (this.composer.renderTarget1.samples !== stdSamples) {
         this.composer.renderTarget1.samples = stdSamples;
         this.composer.renderTarget2.samples = stdSamples;
@@ -613,7 +621,12 @@ export class Engine {
       }
       if (this.bloomPass) this.bloomPass.enabled = !!qualityConfig.bloom;
       if (this.gradePass) this.gradePass.enabled = !!qualityConfig.bloom;
-      this.renderer.toneMappingExposure = qualityConfig.id === 'lite' ? 1.12 : 1.06;
+      this.renderer.toneMappingExposure = 1.06;
+      this.scene.environment = this.defaultEnvRT.texture;
+    } else {
+      if (this.bloomPass) this.bloomPass.enabled = false;
+      if (this.gradePass) this.gradePass.enabled = false;
+      this.renderer.toneMappingExposure = 1.12;
       this.scene.environment = this.defaultEnvRT.texture;
     }
     this.applySize();
@@ -632,12 +645,19 @@ export class Engine {
       this.highComposer.setPixelRatio(dpr);
       this.highComposer.setSize(w, h);
     } else if (this.quality.id === 'lite') {
-      // Lite: direct rendering + capped pixel budget for locked 60fps across all phones/GPUs
-      let dpr = Math.min(window.devicePixelRatio || 1, this.quality.maxDpr);
-      dpr = Math.min(dpr, Math.sqrt(1250000 / Math.max(1, w * h))) * (this.liteScale || 1);
-      this.renderer.setPixelRatio(dpr);
+      // Lite: crisp fixed pixel budget — never reallocates WebGL backbuffer mid-scroll
+      const isCoarse =
+        window.matchMedia?.('(pointer: coarse)').matches || w <= 768;
+      const pixelBudget = isCoarse ? 900000 : 1250000;
+      const dpr = Math.min(
+        window.devicePixelRatio || 1,
+        this.quality.maxDpr,
+        Math.sqrt(pixelBudget / Math.max(1, w * h))
+      );
+      this.renderer.setPixelRatio(Math.max(1, dpr));
       this.renderer.setSize(w, h, false);
     } else {
+      this._ensureStandardPipeline();
       const dpr = Math.min(window.devicePixelRatio || 1, this.quality.maxDpr);
       this.renderer.setPixelRatio(dpr);
       this.renderer.setSize(w, h, false);
@@ -663,27 +683,33 @@ export class Engine {
       // ignore shader compile quirks on exotic drivers
     }
 
-    // Pre-upload every unique texture across the entire scene (including off-screen walls/boards/register)
+    // Pre-upload every unique texture across VISIBLE subtrees only (never uploads hidden High/tier2 groups in Lite)
     const seen = new Set();
     const mapKeys = ['map', 'bumpMap', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'alphaMap'];
-    this.scene.traverse((obj) => {
-      if (!obj.isMesh || !obj.material) return;
-      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-      for (const m of mats) {
-        if (!m) continue;
-        for (const key of mapKeys) {
-          const tex = m[key];
-          if (tex && tex.isTexture && !seen.has(tex)) {
-            seen.add(tex);
-            try {
-              this.renderer.initTexture(tex);
-            } catch {
-              // ignore individual texture init errors
+    const visitVisible = (obj) => {
+      if (!obj || !obj.visible) return;
+      if (obj.isMesh && obj.material) {
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        for (const m of mats) {
+          if (!m) continue;
+          for (const key of mapKeys) {
+            const tex = m[key];
+            if (tex && tex.isTexture && !seen.has(tex)) {
+              seen.add(tex);
+              try {
+                this.renderer.initTexture(tex);
+              } catch {
+                // ignore individual texture init errors
+              }
             }
           }
         }
       }
-    });
+      for (let i = 0; i < obj.children.length; i++) {
+        visitVisible(obj.children[i]);
+      }
+    };
+    visitVisible(this.scene);
 
     // Render 2 silent warm-up frames while still behind the preloader curtain
     this.render();
@@ -694,36 +720,10 @@ export class Engine {
     });
   }
 
-  // Lite only: protect smoothness without oscillating or reallocating mid-scroll
-  adaptLite() {
-    if (this.quality.id !== 'lite') return;
-    const now = performance.now();
-    const ms = now - (this._last || now);
-    this._last = now;
-    if (ms <= 0 || ms > 250) return; // tab switch or loading stall
-    if (this._liteCooldownUntil && now < this._liteCooldownUntil) return;
-    this._sum = (this._sum || 0) + ms;
-    this._n = (this._n || 0) + 1;
-    if (this._n < 120) return;
-    const avg = this._sum / this._n;
-    this._sum = this._n = 0;
-    const scale = this.liteScale || 1;
-    if (avg > 28 && scale > 0.78) {
-      this.liteScale = Math.max(0.78, scale - 0.08);
-      this._liteCooldownUntil = now + 4000;
-      this.applySize();
-    } else if (avg < 14 && scale < 1.0) {
-      this.liteScale = Math.min(1.0, scale + 0.06);
-      this._liteCooldownUntil = now + 6000;
-      this.applySize();
-    }
-  }
-
   render() {
-    this.adaptLite();
     if (this.quality.id === 'high' && this.highComposer) {
       this.highComposer.render();
-    } else if (this.quality.bloom) {
+    } else if (this.quality.bloom && this.composer) {
       this.composer.render();
     } else {
       this.renderer.render(this.scene, this.camera);

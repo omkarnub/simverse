@@ -269,6 +269,30 @@ export class Preloader {
     // Crisp brief hold at 100%
     await new Promise((r) => setTimeout(r, 70));
 
+    const isMobileReveal =
+      window.innerWidth <= 768 || window.matchMedia?.('(pointer: coarse)').matches;
+
+    if (isMobileReveal) {
+      return new Promise((resolve) => {
+        if (this._exitTl) this._exitTl.kill();
+        this._clearPortalStyles();
+        this._exitTl = gsap.timeline({
+          onComplete: () => {
+            this.rootEl.classList.add('is-done');
+            this.rootEl.style.opacity = '';
+            document.body.classList.remove('is-locked');
+            this.playChromeReveal();
+            onComplete?.();
+            resolve();
+          },
+        });
+        this._exitTl
+          .to(this.flParts, { y: -32, opacity: 0, duration: 0.42, stagger: 0.05, ease: 'power3.in' }, 0)
+          .call(() => onExpandAlmostDone?.(), null, 0.25)
+          .to(this.rootEl, { opacity: 0, duration: 0.55, ease: 'power2.out' }, 0.25);
+      });
+    }
+
     return new Promise((resolve) => {
       if (this._exitTl) this._exitTl.kill();
 

@@ -1,0 +1,1201 @@
+diff --git a/src/core/CameraController.js b/src/core/CameraController.js
+index a49a855..269d549 100644
+--- a/src/core/CameraController.js
++++ b/src/core/CameraController.js
+@@ -362,6 +362,7 @@ export class CameraController {
+ 
+   _bindEvents() {
+     this.onPointerMove = (e) => {
++      if (e.pointerType === 'touch') return; // prevent parallax micro-jitter during touch scroll
+       this.pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
+       this.pointer.y = (e.clientY / window.innerHeight) * 2 - 1;
+     };
+@@ -414,28 +415,38 @@ export class CameraController {
+       }
+     };
+ 
++    this._isTouching = false;
++    this._touchCoastVel = 0;
++
+     this.onTouchStart = (e) => {
+       if (!this.railEnabled || this.railLocked || e.touches.length !== 1) {
++        this._isTouching = false;
+         this._touchStartY = null;
+         this._lastTouchY = null;
+         this._touchVelocity = 0;
++        this._touchCoastVel = 0;
+         return;
+       }
++      this._isTouching = true;
+       this._touchStartY = e.touches[0].clientY;
+       this._lastTouchY = e.touches[0].clientY;
+       this._lastTouchTime = performance.now();
+       this._touchVelocity = 0;
++      this._touchCoastVel = 0; // catch mid-coast immediately
+     };
+ 
+     this.onTouchMove = (e) => {
+       if (!this.railEnabled || this.railLocked || e.touches.length !== 1 || this._lastTouchY === null) {
+-        if (e.touches.length !== 1) this._lastTouchY = null;
++        if (e.touches.length !== 1) {
++          this._isTouching = false;
++          this._lastTouchY = null;
++        }
+         return;
+       }
+       const currY = e.touches[0].clientY;
+       const dy = this._lastTouchY - currY;
+       this._lastTouchY = currY;
+-      if (Math.abs(dy) < 0.5) return;
++      if (Math.abs(dy) < 0.35) return;
+ 
+       if (this.isAnimating) {
+         this.isAnimating = false;
+@@ -445,23 +456,25 @@ export class CameraController {
+       this.isPausedMidway = false;
+       this.isViewingNoticeBoard = false;
+ 
+-      // Controlled silky touch-drag scroll with gentle inertial velocity tracking
++      // Silky native-feel touch drag with smoothed velocity tracking
+       const now = performance.now();
+-      const dtMs = Math.max(8, now - this._lastTouchTime);
++      const dtSec = Math.max(0.008, Math.min(0.08, (now - this._lastTouchTime) * 0.001));
+       this._lastTouchTime = now;
+       const norm = dy / Math.max(360, window.innerHeight * 0.78);
+       const step = norm * 0.30;
+       this.targetProgress = THREE.MathUtils.clamp(this.targetProgress + step, 0, 1);
+-      const instVel = step / (dtMs * 0.001);
+-      this._touchVelocity = THREE.MathUtils.lerp(this._touchVelocity, instVel, 0.55);
++      const instVel = THREE.MathUtils.clamp(step / dtSec, -1.6, 1.6);
++      this._touchVelocity = THREE.MathUtils.lerp(this._touchVelocity, instVel, 0.45);
+     };
+ 
+     this.onTouchEnd = () => {
++      this._isTouching = false;
+       const now = performance.now();
+-      const stale = this._lastTouchTime > 0 && now - this._lastTouchTime > 120;
+-      if (!stale && this.railEnabled && !this.railLocked && Math.abs(this._touchVelocity) > 0.02) {
+-        const glide = THREE.MathUtils.clamp(this._touchVelocity * 0.22, -0.09, 0.09);
+-        this.targetProgress = THREE.MathUtils.clamp(this.targetProgress + glide, 0, 1);
++      const stale = this._lastTouchTime > 0 && now - this._lastTouchTime > 110;
++      if (!stale && this.railEnabled && !this.railLocked && Math.abs(this._touchVelocity) > 0.025) {
++        this._touchCoastVel = THREE.MathUtils.clamp(this._touchVelocity * 0.65, -0.95, 0.95);
++      } else {
++        this._touchCoastVel = 0;
+       }
+       this._touchStartY = null;
+       this._lastTouchY = null;
+@@ -469,9 +482,11 @@ export class CameraController {
+     };
+ 
+     this.onTouchCancel = () => {
++      this._isTouching = false;
+       this._touchStartY = null;
+       this._lastTouchY = null;
+       this._touchVelocity = 0;
++      this._touchCoastVel = 0;
+     };
+ 
+     window.addEventListener('pointermove', this.onPointerMove, { passive: true });
+@@ -607,7 +622,20 @@ export class CameraController {
+       baseTarget = this.pausedTarget;
+       targetFov = this.pausedFov;
+     } else {
+-      const damping = this.prefersReducedMotion ? 1.0 : 1 - Math.exp(-6.2 * dt);
++      // Integrate smooth inertial coasting after touch flick release
++      if (!this._isTouching && Math.abs(this._touchCoastVel) > 0.0015) {
++        this.targetProgress = THREE.MathUtils.clamp(
++          this.targetProgress + this._touchCoastVel * dt,
++          0,
++          1
++        );
++        this._touchCoastVel *= Math.exp(-4.6 * dt);
++        if (this.targetProgress <= 0 || this.targetProgress >= 1 || Math.abs(this._touchCoastVel) < 0.0015) {
++          this._touchCoastVel = 0;
++        }
++      }
++      const dampRate = this._isTouching ? 10.5 : (Math.abs(this._touchCoastVel) > 0 ? 7.4 : 6.2);
++      const damping = this.prefersReducedMotion ? 1.0 : 1 - Math.exp(-dampRate * dt);
+       this.smoothProgress += (this.targetProgress - this.smoothProgress) * damping;
+       if (Math.abs(this.targetProgress - this.smoothProgress) < 0.00015) {
+         this.smoothProgress = this.targetProgress;
+diff --git a/src/core/Engine.js b/src/core/Engine.js
+index 4b2f7ea..215a1ce 100644
+--- a/src/core/Engine.js
++++ b/src/core/Engine.js
+@@ -336,33 +336,16 @@ export class Engine {
+     this.scene.environmentIntensity = qualityConfig.envIntensity;
+ 
+     // -------------------------------------------------------------------------
+-    // Standard / Lite EffectComposer
+-    // - Standard: renderPass -> bloomPass -> gradePass -> outputPass (with MSAA)
+-    // - Lite: renderPass -> gradePass -> outputPass (no bloom blur pyramid)
+-    this.composer = new EffectComposer(this.renderer);
+-    const stdSamples = qualityConfig.id === 'standard'
+-      ? Math.min(4, this.renderer.capabilities.maxSamples || 0)
+-      : 0;
+-    this.composer.renderTarget1.samples = stdSamples;
+-    this.composer.renderTarget2.samples = stdSamples;
+-
+-    this.renderPass = new RenderPass(this.scene, this.camera);
+-    this.bloomPass = new UnrealBloomPass(
+-      new THREE.Vector2(window.innerWidth, window.innerHeight),
+-      0.28,
+-      0.64,
+-      1.28
+-    );
+-    this.bloomPass.enabled = !!qualityConfig.bloom;
+-
+-    this.gradePass = new ShaderPass(PhotographicGradeShader);
+-    this.gradePass.enabled = !!qualityConfig.bloom;
+-    this.outputPass = new OutputPass();
+-
+-    this.composer.addPass(this.renderPass);
+-    this.composer.addPass(this.bloomPass);
+-    this.composer.addPass(this.gradePass);
+-    this.composer.addPass(this.outputPass);
++    // Standard EffectComposer (lazy-built only when Standard is active so Lite never
++    // allocates unused bloom/composer GPU framebuffers)
++    this.composer = null;
++    this.renderPass = null;
++    this.bloomPass = null;
++    this.gradePass = null;
++    this.outputPass = null;
++    if (qualityConfig.id === 'standard') {
++      this._ensureStandardPipeline();
++    }
+ 
+     // -------------------------------------------------------------------------
+     // High-mode dedicated EffectComposer (lazy-built only when High is active)
+@@ -398,6 +381,32 @@ export class Engine {
+     this.canvas.addEventListener('webglcontextlost', this.onContextLost);
+   }
+ 
++  _ensureStandardPipeline() {
++    if (this.composer) return;
++    this.composer = new EffectComposer(this.renderer);
++    const stdSamples = Math.min(4, this.renderer.capabilities.maxSamples || 0);
++    this.composer.renderTarget1.samples = stdSamples;
++    this.composer.renderTarget2.samples = stdSamples;
++
++    this.renderPass = new RenderPass(this.scene, this.camera);
++    this.bloomPass = new UnrealBloomPass(
++      new THREE.Vector2(window.innerWidth, window.innerHeight),
++      0.28,
++      0.64,
++      1.28
++    );
++    this.bloomPass.enabled = !!this.quality.bloom;
++
++    this.gradePass = new ShaderPass(PhotographicGradeShader);
++    this.gradePass.enabled = !!this.quality.bloom;
++    this.outputPass = new OutputPass();
++
++    this.composer.addPass(this.renderPass);
++    this.composer.addPass(this.bloomPass);
++    this.composer.addPass(this.gradePass);
++    this.composer.addPass(this.outputPass);
++  }
++
+   _ensureHighPipeline() {
+     if (this.highComposer) return;
+ 
+@@ -601,10 +610,9 @@ export class Engine {
+       if (this.highBloomPass) this.highBloomPass.enabled = !!qualityConfig.bloom;
+       if (this.highGradePass) this.highGradePass.enabled = !!qualityConfig.lensEffects;
+       if (this.highSmaaPass) this.highSmaaPass.enabled = !!qualityConfig.smaa;
+-    } else {
+-      const stdSamples = qualityConfig.id === 'standard'
+-        ? Math.min(4, this.renderer.capabilities.maxSamples || 0)
+-        : 0;
++    } else if (qualityConfig.id === 'standard') {
++      this._ensureStandardPipeline();
++      const stdSamples = Math.min(4, this.renderer.capabilities.maxSamples || 0);
+       if (this.composer.renderTarget1.samples !== stdSamples) {
+         this.composer.renderTarget1.samples = stdSamples;
+         this.composer.renderTarget2.samples = stdSamples;
+@@ -613,7 +621,12 @@ export class Engine {
+       }
+       if (this.bloomPass) this.bloomPass.enabled = !!qualityConfig.bloom;
+       if (this.gradePass) this.gradePass.enabled = !!qualityConfig.bloom;
+-      this.renderer.toneMappingExposure = qualityConfig.id === 'lite' ? 1.12 : 1.06;
++      this.renderer.toneMappingExposure = 1.06;
++      this.scene.environment = this.defaultEnvRT.texture;
++    } else {
++      if (this.bloomPass) this.bloomPass.enabled = false;
++      if (this.gradePass) this.gradePass.enabled = false;
++      this.renderer.toneMappingExposure = 1.12;
+       this.scene.environment = this.defaultEnvRT.texture;
+     }
+     this.applySize();
+@@ -632,12 +645,19 @@ export class Engine {
+       this.highComposer.setPixelRatio(dpr);
+       this.highComposer.setSize(w, h);
+     } else if (this.quality.id === 'lite') {
+-      // Lite: direct rendering + capped pixel budget for locked 60fps across all phones/GPUs
+-      let dpr = Math.min(window.devicePixelRatio || 1, this.quality.maxDpr);
+-      dpr = Math.min(dpr, Math.sqrt(1250000 / Math.max(1, w * h))) * (this.liteScale || 1);
+-      this.renderer.setPixelRatio(dpr);
++      // Lite: crisp fixed pixel budget — never reallocates WebGL backbuffer mid-scroll
++      const isCoarse =
++        window.matchMedia?.('(pointer: coarse)').matches || w <= 768;
++      const pixelBudget = isCoarse ? 900000 : 1250000;
++      const dpr = Math.min(
++        window.devicePixelRatio || 1,
++        this.quality.maxDpr,
++        Math.sqrt(pixelBudget / Math.max(1, w * h))
++      );
++      this.renderer.setPixelRatio(Math.max(1, dpr));
+       this.renderer.setSize(w, h, false);
+     } else {
++      this._ensureStandardPipeline();
+       const dpr = Math.min(window.devicePixelRatio || 1, this.quality.maxDpr);
+       this.renderer.setPixelRatio(dpr);
+       this.renderer.setSize(w, h, false);
+@@ -663,27 +683,33 @@ export class Engine {
+       // ignore shader compile quirks on exotic drivers
+     }
+ 
+-    // Pre-upload every unique texture across the entire scene (including off-screen walls/boards/register)
++    // Pre-upload every unique texture across VISIBLE subtrees only (never uploads hidden High/tier2 groups in Lite)
+     const seen = new Set();
+     const mapKeys = ['map', 'bumpMap', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'alphaMap'];
+-    this.scene.traverse((obj) => {
+-      if (!obj.isMesh || !obj.material) return;
+-      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+-      for (const m of mats) {
+-        if (!m) continue;
+-        for (const key of mapKeys) {
+-          const tex = m[key];
+-          if (tex && tex.isTexture && !seen.has(tex)) {
+-            seen.add(tex);
+-            try {
+-              this.renderer.initTexture(tex);
+-            } catch {
+-              // ignore individual texture init errors
++    const visitVisible = (obj) => {
++      if (!obj || !obj.visible) return;
++      if (obj.isMesh && obj.material) {
++        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
++        for (const m of mats) {
++          if (!m) continue;
++          for (const key of mapKeys) {
++            const tex = m[key];
++            if (tex && tex.isTexture && !seen.has(tex)) {
++              seen.add(tex);
++              try {
++                this.renderer.initTexture(tex);
++              } catch {
++                // ignore individual texture init errors
++              }
+             }
+           }
+         }
+       }
+-    });
++      for (let i = 0; i < obj.children.length; i++) {
++        visitVisible(obj.children[i]);
++      }
++    };
++    visitVisible(this.scene);
+ 
+     // Render 2 silent warm-up frames while still behind the preloader curtain
+     this.render();
+@@ -694,36 +720,10 @@ export class Engine {
+     });
+   }
+ 
+-  // Lite only: protect smoothness without oscillating or reallocating mid-scroll
+-  adaptLite() {
+-    if (this.quality.id !== 'lite') return;
+-    const now = performance.now();
+-    const ms = now - (this._last || now);
+-    this._last = now;
+-    if (ms <= 0 || ms > 250) return; // tab switch or loading stall
+-    if (this._liteCooldownUntil && now < this._liteCooldownUntil) return;
+-    this._sum = (this._sum || 0) + ms;
+-    this._n = (this._n || 0) + 1;
+-    if (this._n < 120) return;
+-    const avg = this._sum / this._n;
+-    this._sum = this._n = 0;
+-    const scale = this.liteScale || 1;
+-    if (avg > 28 && scale > 0.78) {
+-      this.liteScale = Math.max(0.78, scale - 0.08);
+-      this._liteCooldownUntil = now + 4000;
+-      this.applySize();
+-    } else if (avg < 14 && scale < 1.0) {
+-      this.liteScale = Math.min(1.0, scale + 0.06);
+-      this._liteCooldownUntil = now + 6000;
+-      this.applySize();
+-    }
+-  }
+-
+   render() {
+-    this.adaptLite();
+     if (this.quality.id === 'high' && this.highComposer) {
+       this.highComposer.render();
+-    } else if (this.quality.bloom) {
++    } else if (this.quality.bloom && this.composer) {
+       this.composer.render();
+     } else {
+       this.renderer.render(this.scene, this.camera);
+diff --git a/src/core/ModelLoader.js b/src/core/ModelLoader.js
+index e869194..46ff318 100644
+--- a/src/core/ModelLoader.js
++++ b/src/core/ModelLoader.js
+@@ -14,7 +14,7 @@ export class ModelLoader {
+   constructor(renderer = null) {
+     this.dracoLoader = new DRACOLoader();
+     this.dracoLoader.setDecoderPath('./draco/');
+-    this.dracoLoader.setDecoderConfig({ type: 'js' });
++    this.dracoLoader.setDecoderConfig({ type: typeof WebAssembly === 'object' ? 'wasm' : 'js' });
+ 
+     this.gltfLoader = new GLTFLoader();
+     this.gltfLoader.setDRACOLoader(this.dracoLoader);
+@@ -274,10 +274,11 @@ export class ModelLoader {
+           }
+         }
+ 
+-        if (mat.map) mat.map.anisotropy = 8;
+-        if (mat.roughnessMap) mat.roughnessMap.anisotropy = 8;
+-        if (mat.bumpMap) mat.bumpMap.anisotropy = 8;
+-        if (mat.normalMap) mat.normalMap.anisotropy = 8;
++        const aniso = this.maxAnisotropy ?? 8;
++        if (mat.map) mat.map.anisotropy = aniso;
++        if (mat.roughnessMap) mat.roughnessMap.anisotropy = aniso;
++        if (mat.bumpMap) mat.bumpMap.anisotropy = aniso;
++        if (mat.normalMap) mat.normalMap.anisotropy = aniso;
+       });
+     });
+   }
+diff --git a/src/core/Textures.js b/src/core/Textures.js
+index 4309f35..c2fc2f9 100644
+--- a/src/core/Textures.js
++++ b/src/core/Textures.js
+@@ -627,7 +627,7 @@ export function createContributorsBoardTexture() {
+ 
+   const map = new THREE.CanvasTexture(c);
+   map.colorSpace = THREE.SRGBColorSpace;
+-  map.anisotropy = 16;
++  map.anisotropy = typeof window !== 'undefined' && window.innerWidth <= 768 ? 4 : 16;
+ 
+   const bumpMap = new THREE.CanvasTexture(bc);
+   bumpMap.anisotropy = 8;
+@@ -1307,11 +1307,18 @@ export function createContributorsBoardTexture() {
+ 
+   paintBoard(true);
+ 
+-  // Re-render automatically once handwritten Patrick Hand webfont finishes loading
++  // Re-render automatically once handwritten Patrick Hand webfont finishes loading (never mid-scroll)
+   if (typeof document !== 'undefined' && document.fonts && document.fonts.load) {
+     document.fonts
+       .load('400 72px "Patrick Hand"')
+-      .then(() => paintBoard(false))
++      .then(() => {
++        const run = () => paintBoard(false);
++        if (typeof window !== 'undefined' && typeof window.__simverseWhenScrollIdle === 'function') {
++          window.__simverseWhenScrollIdle(run);
++        } else {
++          run();
++        }
++      })
+       .catch(() => {});
+   }
+ 
+diff --git a/src/labs/LabStations.js b/src/labs/LabStations.js
+index e4cb7ce..5dcfb4e 100644
+--- a/src/labs/LabStations.js
++++ b/src/labs/LabStations.js
+@@ -798,8 +798,14 @@ export function buildLabStations(scene) {
+     group,
+     interactables,
+     setHovered() {},
+-    update(elapsed) {
+-      animated.forEach((fn) => fn(elapsed));
++    update(elapsed, activeSimIdx = -1, isLite = false) {
++      for (let i = 0; i < animated.length; i++) {
++        if (isLite) {
++          const near = activeSimIdx < 0 ? i < 3 : Math.abs(i - activeSimIdx) <= 1;
++          if (!near) continue;
++        }
++        animated[i](elapsed);
++      }
+     },
+   };
+ }
+diff --git a/src/main.js b/src/main.js
+index 38ad983..0746274 100644
+--- a/src/main.js
++++ b/src/main.js
+@@ -49,18 +49,51 @@ async function bootstrap() {
+   }
+   const cameraController = new CameraController(engine.camera, canvas);
+   cameraController.snapToIntroTop();
++
++  // Defer late font re-bakes until user is NOT actively scrolling (prevents mid-scroll freezes on mobile)
++  window.__simverseWhenScrollIdle = (fn) => {
++    const tryRun = () => {
++      const scrolling =
++        Math.abs(cameraController.targetProgress - cameraController.smoothProgress) > 0.001 ||
++        cameraController.isAnimating;
++      if (scrolling) {
++        window.setTimeout(tryRun, 250);
++        return;
++      }
++      if (typeof window.requestIdleCallback === 'function') {
++        window.requestIdleCallback(() => fn(), { timeout: 1200 });
++      } else {
++        window.setTimeout(fn, 60);
++      }
++    };
++    tryRun();
++  };
++
+   const loader = new ModelLoader(engine.renderer);
++  loader.maxAnisotropy = qualityConfig.id === 'lite' ? 4 : 8;
+   const ambientAudio = new AmbientAudio();
+ 
+-  // 2. Lighting Rig, Room Shell, High-Mode HDRI Sky, Baked GI/Probes, Wear & Volumetric Sun
++  // 2. Lighting Rig & Room Shell (High-mode systems are lazy-instantiated ONLY when High is active)
+   const lightingRig = new LightingRig(engine.scene, engine, qualityConfig);
+   const roomShell = buildRoomShell(engine.scene);
+-  const highModeShell = new HighModeShell(engine.scene, loader, engine);
+-  const irradianceVolume = new IrradianceVolume(engine.scene);
+-  const reflectionProbes = new ReflectionProbeManager(engine);
+-  const highMaterials = new HighMaterialsAndDecals(engine.scene);
+-  const highLivedInProps = new HighLivedInProps(engine.scene, loader);
+-  const volumetricSun = new VolumetricSunAndDust(engine.scene);
++  let highModeShell = null;
++  let irradianceVolume = null;
++  let reflectionProbes = null;
++  let highMaterials = null;
++  let highLivedInProps = null;
++  let volumetricSun = null;
++
++  function ensureHighSystems() {
++    if (!highModeShell) highModeShell = new HighModeShell(engine.scene, loader, engine);
++    if (!irradianceVolume) irradianceVolume = new IrradianceVolume(engine.scene);
++    if (!reflectionProbes) reflectionProbes = new ReflectionProbeManager(engine);
++    if (!highMaterials) highMaterials = new HighMaterialsAndDecals(engine.scene);
++    if (!highLivedInProps) highLivedInProps = new HighLivedInProps(engine.scene, loader);
++    if (!volumetricSun) volumetricSun = new VolumetricSunAndDust(engine.scene);
++  }
++  if (currentQualityId === 'high') {
++    ensureHighSystems();
++  }
+   const labStations = buildLabStations(engine.scene);
+ 
+   let windowsAndSky = null;
+@@ -71,6 +104,7 @@ async function bootstrap() {
+     roomShell.applyHighModeLook(isHigh, currentLightingId);
+ 
+     if (isHigh) {
++      ensureHighSystems();
+       volumetricSun.setActive(true);
+       volumetricSun.applyLighting(currentLightingId, lightingRig.sun.position, lightingRig.sun.target.position);
+       try {
+@@ -111,12 +145,12 @@ async function bootstrap() {
+       }
+     } else {
+       roomShell.setBakedShellActive(false);
+-      volumetricSun.setActive(false);
+-      highModeShell.setActive(false);
+-      irradianceVolume.setActive(false);
+-      reflectionProbes.setActive(false);
+-      highMaterials.setActive(false);
+-      highLivedInProps.setActive(false);
++      volumetricSun?.setActive(false);
++      highModeShell?.setActive(false);
++      irradianceVolume?.setActive(false);
++      reflectionProbes?.setActive(false);
++      highMaterials?.setActive(false);
++      highLivedInProps?.setActive(false);
+       classroomFurniture?.syncHighModels?.(false);
+       windowsAndSky?.setHdrSkyActive(false);
+     }
+@@ -127,6 +161,7 @@ async function bootstrap() {
+     currentQualityId = nextId;
+     saveQuality(nextId);
+     const nextCfg = QUALITY_PRESETS[nextId];
++    loader.maxAnisotropy = nextId === 'lite' ? 4 : 8;
+     engine.applyQuality(nextCfg);
+     lightingRig.applyQuality(nextCfg);
+     windowsAndSky?.applyQuality(nextCfg);
+@@ -149,6 +184,7 @@ async function bootstrap() {
+       .playQualityTransition(nextCfg.label, async () => {
+         currentLightingId = nextLightingId;
+         if (currentQualityId === 'high') {
++          ensureHighSystems();
+           await Promise.all([
+             highModeShell.ensureModeAssets(currentLightingId),
+             reflectionProbes.ensureModeProbes(currentLightingId),
+@@ -157,13 +193,13 @@ async function bootstrap() {
+         lightingRig.applyMode(currentLightingId);
+         windowsAndSky?.applyLighting(currentLightingId);
+         roomShell.applyHighModeLook(currentQualityId === 'high', currentLightingId);
+-        highModeShell.applyLighting(currentLightingId);
++        highModeShell?.applyLighting(currentLightingId);
+         if (currentQualityId === 'high') {
+-          irradianceVolume.applyLighting(currentLightingId);
+-          irradianceVolume.update(engine.camera.position);
+-          reflectionProbes.applyLighting(currentLightingId);
+-          reflectionProbes.update(engine.camera.position);
+-          volumetricSun.applyLighting(currentLightingId, lightingRig.sun.position, lightingRig.sun.target.position);
++          irradianceVolume?.applyLighting(currentLightingId);
++          irradianceVolume?.update(engine.camera.position);
++          reflectionProbes?.applyLighting(currentLightingId);
++          reflectionProbes?.update(engine.camera.position);
++          volumetricSun?.applyLighting(currentLightingId, lightingRig.sun.position, lightingRig.sun.target.position);
+           engine.resetTemporalAccumulation();
+         }
+       })
+@@ -645,8 +681,11 @@ async function bootstrap() {
+     roomShell.update(dt);
+     chalkboardWriter?.update(dt);
+     windowsAndSky?.update(elapsed);
+-    volumetricSun.update(elapsed);
+-    labStations.update(elapsed);
++    if (currentQualityId === 'high') volumetricSun?.update(elapsed);
++    const estSimIdx = cameraController.currentStopIndex >= 4 && cameraController.currentStopIndex <= 12
++      ? cameraController.currentStopIndex - 4
++      : -1;
++    labStations.update(elapsed, estSimIdx, currentQualityId === 'lite');
+ 
+     const railProgress = cameraController.getRailProgress();
+ 
+@@ -719,8 +758,8 @@ async function bootstrap() {
+     lightingRig.updateTableStudioLight(activeStop ? activeStop.sim : null, dt);
+ 
+     if (currentQualityId === 'high') {
+-      irradianceVolume.update(engine.camera.position);
+-      reflectionProbes.update(engine.camera.position);
++      irradianceVolume?.update(engine.camera.position);
++      reflectionProbes?.update(engine.camera.position);
+     }
+ 
+     const focusDist = engine.camera.position.distanceTo(cameraController.currentTarget);
+@@ -809,6 +848,7 @@ async function bootstrap() {
+   canvas.addEventListener(
+     'pointermove',
+     (e) => {
++      if (e.pointerType === 'touch') return; // never raycast during touch scroll swipes
+       const now = performance.now();
+       if (now - lastHoverRaycastTs < 60) return;
+       lastHoverRaycastTs = now;
+diff --git a/src/room/ChalkboardStage.js b/src/room/ChalkboardStage.js
+index 9a3c917..29c8a6c 100644
+--- a/src/room/ChalkboardStage.js
++++ b/src/room/ChalkboardStage.js
+@@ -1,4 +1,5 @@
+ import * as THREE from 'three';
++import { mergeStaticMeshes } from '../core/MeshMerge.js';
+ import { ROOM } from '../config/room.js';
+ import { ChalkboardWriter } from './ChalkboardWriter.js';
+ import { TeacherRegister } from './TeacherRegister.js';
+@@ -71,6 +72,15 @@ function createClassroomCubby(w, h, d, shelves = 3, cols = 3) {
+   const cellW = (w - t * 2) / cols;
+   const cellH = (h - 0.06) / shelves;
+ 
++  // Merge cubby wood panels into 1 draw call before adding instanced books
++  mergeStaticMeshes(g);
++
++  // Render all textbooks in this cubby via a SINGLE InstancedMesh (1 draw call vs ~80)
++  const bookTransforms = [];
++  const bookColors = [];
++  const dummy = new THREE.Object3D();
++  const tmpCol = new THREE.Color();
++
+   for (let r = 0; r < shelves; r++) {
+     const shelfTopY = 0.05 + r * cellH + t / 2;
+     for (let c = 0; c < cols; c++) {
+@@ -83,20 +93,33 @@ function createClassroomCubby(w, h, d, shelves = 3, cols = 3) {
+         const bw = 0.022 + rand() * 0.024;
+         const bh = cellH * (0.58 + rand() * 0.28);
+         const bd = d * (0.64 + rand() * 0.22);
+-        const bMat = new THREE.MeshStandardMaterial({
+-          color: bookPalette[Math.floor(rand() * bookPalette.length)],
+-          roughness: 0.72,
+-        });
+-        const book = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, bd), bMat);
+-        book.position.set(cursorX + bw / 2, shelfTopY + bh / 2, (rand() - 0.5) * 0.03);
+-        book.castShadow = true;
+-        book.receiveShadow = true;
+-        g.add(book);
++        const hex = bookPalette[Math.floor(rand() * bookPalette.length)];
++        dummy.position.set(cursorX + bw / 2, shelfTopY + bh / 2, (rand() - 0.5) * 0.03);
++        dummy.rotation.set(0, 0, 0);
++        dummy.scale.set(bw, bh, bd);
++        dummy.updateMatrix();
++        bookTransforms.push(dummy.matrix.clone());
++        bookColors.push(tmpCol.setHex(hex).clone());
+         cursorX += bw + 0.004;
+       }
+     }
+   }
+ 
++  if (bookTransforms.length > 0) {
++    const bookGeo = new THREE.BoxGeometry(1, 1, 1);
++    const bookMat = new THREE.MeshStandardMaterial({ roughness: 0.72 });
++    const bookInst = new THREE.InstancedMesh(bookGeo, bookMat, bookTransforms.length);
++    bookInst.castShadow = true;
++    bookInst.receiveShadow = true;
++    for (let i = 0; i < bookTransforms.length; i++) {
++      bookInst.setMatrixAt(i, bookTransforms[i]);
++      bookInst.setColorAt(i, bookColors[i]);
++    }
++    bookInst.instanceMatrix.needsUpdate = true;
++    if (bookInst.instanceColor) bookInst.instanceColor.needsUpdate = true;
++    g.add(bookInst);
++  }
++
+   return g;
+ }
+ 
+@@ -744,6 +767,12 @@ export async function buildChalkboardStage(scene, loader, qualityConfig) {
+   }
+ 
+   await Promise.all(tasks);
++  // Protect dynamic/interactive children before lossless static merge
++  if (boardMesh) boardMesh.userData.noMerge = true;
++  if (clockHitMesh) clockHitMesh.userData.noMerge = true;
++  if (bbPanel) bbPanel.userData.noMerge = true;
++  if (teacherRegister?.group) teacherRegister.group.userData.noMerge = true;
++  mergeStaticMeshes(group);
+   scene.add(group);
+   return group;
+ }
+diff --git a/src/room/ChalkboardWriter.js b/src/room/ChalkboardWriter.js
+index cbd193a..96799ae 100644
+--- a/src/room/ChalkboardWriter.js
++++ b/src/room/ChalkboardWriter.js
+@@ -51,7 +51,7 @@ export class ChalkboardWriter {
+ 
+     this.baseTexture = new THREE.CanvasTexture(this.baseCanvas);
+     this.baseTexture.colorSpace = THREE.SRGBColorSpace;
+-    this.baseTexture.anisotropy = 16;
++    this.baseTexture.anisotropy = window.innerWidth <= 768 ? 4 : 16;
+ 
+     // 2. Full 2048x1024 multi-color dry-chalk artwork texture (uploaded once, refreshed once when Caveat loads)
+     this.artCanvas = document.createElement('canvas');
+@@ -59,7 +59,7 @@ export class ChalkboardWriter {
+     this.artCanvas.height = BOARD_H;
+     this.artTexture = new THREE.CanvasTexture(this.artCanvas);
+     this.artTexture.colorSpace = THREE.SRGBColorSpace;
+-    this.artTexture.anisotropy = 16;
++    this.artTexture.anisotropy = window.innerWidth <= 768 ? 4 : 16;
+ 
+     // 3. 1024x512 linear reveal-timestamp map (R channel encodes normalized draw time 0.01..0.98)
+     this.revealCanvas = document.createElement('canvas');
+@@ -128,7 +128,12 @@ export class ChalkboardWriter {
+         document.fonts.load('500 54px "Caveat"'),
+       ])
+         .then(() => {
+-          this._bakeStaticArtAndRevealMap();
++          const run = () => this._bakeStaticArtAndRevealMap();
++          if (typeof window.__simverseWhenScrollIdle === 'function') {
++            window.__simverseWhenScrollIdle(run);
++          } else {
++            run();
++          }
+         })
+         .catch(() => {});
+     }
+diff --git a/src/room/ClassroomFurniture.js b/src/room/ClassroomFurniture.js
+index f669635..29bf833 100644
+--- a/src/room/ClassroomFurniture.js
++++ b/src/room/ClassroomFurniture.js
+@@ -216,58 +216,70 @@ export async function buildClassroomFurniture(scene, loader, qualityConfig) {
+       .catch(() => {}),
+   ];
+ 
+-  if (openBookTransforms.length) {
+-    tasks.push(
+-      loader
+-        .createInstancedGroup('open_book.glb', openBookTransforms, {
+-          width: 0.29,
+-          castShadow: true,
+-          receiveShadow: true,
+-        })
+-        .then((g) => tier2Group.add(g))
+-        .catch(() => {})
+-    );
+-  }
+-
+-  if (closedBookTransforms.length) {
+-    tasks.push(
+-      loader
+-        .createInstancedGroup('book.glb', closedBookTransforms, {
+-          width: 0.22,
+-          castShadow: true,
+-          receiveShadow: true,
+-        })
+-        .then((g) => tier2Group.add(g))
+-        .catch(() => {})
+-    );
+-  }
+-
+-  if (backpackTransforms.length) {
+-    tasks.push(
+-      loader
+-        .createInstancedGroup('backpack.glb', backpackTransforms, {
+-          height: 0.42,
+-          castShadow: true,
+-          receiveShadow: true,
+-        })
+-        .then((g) => tier2Group.add(g))
+-        .catch(() => {})
+-    );
++  let tier2Loaded = false;
++  let tier3Loaded = false;
++
++  async function ensureTier2Loaded() {
++    if (tier2Loaded) return;
++    tier2Loaded = true;
++    const t2 = [];
++    if (openBookTransforms.length) {
++      t2.push(
++        loader
++          .createInstancedGroup('open_book.glb', openBookTransforms, {
++            width: 0.29,
++            castShadow: true,
++            receiveShadow: true,
++          })
++          .then((g) => tier2Group.add(g))
++          .catch(() => {})
++      );
++    }
++    if (closedBookTransforms.length) {
++      t2.push(
++        loader
++          .createInstancedGroup('book.glb', closedBookTransforms, {
++            width: 0.22,
++            castShadow: true,
++            receiveShadow: true,
++          })
++          .then((g) => tier2Group.add(g))
++          .catch(() => {})
++      );
++    }
++    if (backpackTransforms.length) {
++      t2.push(
++        loader
++          .createInstancedGroup('backpack.glb', backpackTransforms, {
++            height: 0.42,
++            castShadow: true,
++            receiveShadow: true,
++          })
++          .then((g) => tier2Group.add(g))
++          .catch(() => {})
++      );
++    }
++    await Promise.all(t2);
+   }
+ 
+-  if (waterBottleTransforms.length) {
+-    tasks.push(
+-      loader
++  async function ensureTier3Loaded() {
++    if (tier3Loaded) return;
++    tier3Loaded = true;
++    if (waterBottleTransforms.length) {
++      await loader
+         .createInstancedGroup('water-bottle.glb', waterBottleTransforms, {
+           height: 0.19,
+           castShadow: true,
+           receiveShadow: true,
+         })
+         .then((g) => tier3Group.add(g))
+-        .catch(() => {})
+-    );
++        .catch(() => {});
++    }
+   }
+ 
++  if (qualityConfig.propTier >= 2) tasks.push(ensureTier2Loaded());
++  if (qualityConfig.propTier >= 3) tasks.push(ensureTier3Loaded());
++
+   await Promise.all(tasks);
+   scene.add(group);
+ 
+@@ -337,6 +349,8 @@ export async function buildClassroomFurniture(scene, loader, qualityConfig) {
+     applyQuality(q) {
+       tier2Group.visible = q.propTier >= 2;
+       tier3Group.visible = q.propTier >= 3;
++      if (q.propTier >= 2) ensureTier2Loaded();
++      if (q.propTier >= 3) ensureTier3Loaded();
+     },
+     syncHighModels,
+   };
+diff --git a/src/room/LightingRig.js b/src/room/LightingRig.js
+index 520af36..11f94e8 100644
+--- a/src/room/LightingRig.js
++++ b/src/room/LightingRig.js
+@@ -20,7 +20,7 @@ export class LightingRig {
+     this.quality = qualityConfig;
+     this.modeId = DEFAULT_LIGHTING_MODE;
+ 
+-    if (!rectAreaInited) {
++    if (qualityConfig.rectAreaLights && !rectAreaInited) {
+       RectAreaLightUniformsLib.init();
+       rectAreaInited = true;
+     }
+@@ -113,7 +113,8 @@ export class LightingRig {
+     // 10. Dynamic Studio Accent Rim Light (zero-shadow; glides gently onto the active Table 01-09 apparatus)
+     this.tableStudioRim = new THREE.PointLight(0xfff4e0, 0.0, 2.1, 2.0);
+     this.tableStudioRim.position.set(0, ROOM.deskHeight + 0.48, 0);
+-    this.tableStudioRim.visible = false;
++    // Keep visible=true permanently so Three.js NEVER recompiles all scene shaders mid-scroll
++    this.tableStudioRim.visible = true;
+     this.scene.add(this.tableStudioRim);
+     this._rimTargetPos = new THREE.Vector3(0, ROOM.deskHeight + 0.48, 0);
+ 
+@@ -325,11 +326,15 @@ export class LightingRig {
+     }
+ 
+     this.tableStudioRim.intensity += (targetIntensity - this.tableStudioRim.intensity) * damp;
+-    this.tableStudioRim.visible = this.tableStudioRim.intensity > 0.005;
++    if (this.tableStudioRim.intensity < 0.002) this.tableStudioRim.intensity = 0;
+   }
+ 
+   applyQuality(qualityConfig) {
+     this.quality = qualityConfig;
++    if (qualityConfig.rectAreaLights && !rectAreaInited) {
++      RectAreaLightUniformsLib.init();
++      rectAreaInited = true;
++    }
+     this.sun.castShadow = qualityConfig.shadows;
+     if (this.sun.shadow.mapSize.width !== qualityConfig.shadowMapSize) {
+       this.sun.shadow.mapSize.set(qualityConfig.shadowMapSize, qualityConfig.shadowMapSize);
+diff --git a/src/room/RoomShell.js b/src/room/RoomShell.js
+index d951313..06810cc 100644
+--- a/src/room/RoomShell.js
++++ b/src/room/RoomShell.js
+@@ -1,4 +1,5 @@
+ import * as THREE from 'three';
++import { mergeStaticMeshes } from '../core/MeshMerge.js';
+ import { ROOM } from '../config/room.js';
+ import {
+   createWoodFloorTextures,
+@@ -412,6 +413,11 @@ export function buildRoomShell(scene) {
+     detailGroup.add(fGroup);
+   });
+ 
++  // Losslessly merge static room architecture by material (~110 draw calls -> ~14)
++  mergeStaticMeshes(baseShellGroup);
++  baseShellGroup.userData.noMerge = true;
++  mergeStaticMeshes(group);
++
+   scene.add(group);
+ 
+   return {
+diff --git a/src/room/TeacherRegister.js b/src/room/TeacherRegister.js
+index da024d3..d7d379b 100644
+--- a/src/room/TeacherRegister.js
++++ b/src/room/TeacherRegister.js
+@@ -23,7 +23,7 @@ const ROW_HEIGHT = 242;
+ 
+ function getQualitySpecs(qualityId) {
+   if (qualityId === 'lite') {
+-    return { w: 1280, h: 1700, aniso: 8, bump: false, brass: false, grainCount: 450, ribbon: false };
++    return { w: 896, h: 1190, aniso: 4, bump: false, brass: false, grainCount: 450, ribbon: false };
+   }
+   if (qualityId === 'high') {
+     return { w: 1536, h: 2040, aniso: 16, bump: true, brass: true, grainCount: 1600, ribbon: true };
+@@ -658,7 +658,14 @@ export class TeacherRegister {
+         document.fonts.load('400 44px "Patrick Hand"'),
+         document.fonts.load('600 46px "Cinzel"'),
+       ])
+-        .then(() => this._paintPages())
++        .then(() => {
++          const run = () => this._paintPages();
++          if (typeof window.__simverseWhenScrollIdle === 'function') {
++            window.__simverseWhenScrollIdle(run);
++          } else {
++            run();
++          }
++        })
+         .catch(() => {});
+     }
+   }
+diff --git a/src/room/WindowsAndSky.js b/src/room/WindowsAndSky.js
+index 01cdf2b..6b32dd3 100644
+--- a/src/room/WindowsAndSky.js
++++ b/src/room/WindowsAndSky.js
+@@ -1,4 +1,5 @@
+ import * as THREE from 'three';
++import { mergeStaticMeshes } from '../core/MeshMerge.js';
+ import { ROOM } from '../config/room.js';
+ import { LIGHTING_MODES, DEFAULT_LIGHTING_MODE } from '../config/lighting.js';
+ import {
+@@ -29,6 +30,7 @@ export async function buildWindowsAndSky(scene, loader, qualityConfig) {
+   });
+   const skyDome = new THREE.Mesh(skyGeo, skyMat);
+   skyDome.rotation.y = 0.08;
++  skyDome.userData.noMerge = true;
+   group.add(skyDome);
+ 
+   // 2. Multi-pane Japanese Aluminum Sliding Window Frames (cast crisp diagonal shadows)
+@@ -37,14 +39,24 @@ export async function buildWindowsAndSky(scene, loader, qualityConfig) {
+     metalness: 0.42,
+     roughness: 0.36,
+   });
+-  const glassMat = new THREE.MeshPhysicalMaterial({
+-    color: 0xffffff,
+-    transparent: true,
+-    opacity: 0.08,
+-    roughness: 0.06,
+-    metalness: 0.04,
+-    side: THREE.DoubleSide,
+-  });
++  const glassMat = qualityConfig.id === 'lite'
++    ? new THREE.MeshStandardMaterial({
++        color: 0xffffff,
++        transparent: true,
++        opacity: 0.08,
++        roughness: 0.06,
++        metalness: 0.04,
++        side: THREE.DoubleSide,
++        depthWrite: false,
++      })
++    : new THREE.MeshPhysicalMaterial({
++        color: 0xffffff,
++        transparent: true,
++        opacity: 0.08,
++        roughness: 0.06,
++        metalness: 0.04,
++        side: THREE.DoubleSide,
++      });
+ 
+   const bays = [
+     { z0: -3.88, z1: -2.16 },
+@@ -135,20 +147,39 @@ export async function buildWindowsAndSky(scene, loader, qualityConfig) {
+     { x: -10.4, y: -3.1, z: 5.0, h: 6.2, ry: 4.2 },
+   ];
+ 
+-  for (const spot of treeSpots) {
++  if (qualityConfig.id === 'lite') {
+     try {
+-      const tree = await loader.createInstance('maple_tree.glb', {
+-        height: spot.h,
+-        position: [spot.x, spot.y, spot.z],
+-        rotation: [0, spot.ry, 0],
+-        castShadow: false,
+-        receiveShadow: false,
+-      });
+-      group.add(tree);
+-      swayTrees.push({ obj: tree, phase: spot.z * 0.7 });
++      const treeInstGroup = await loader.createInstancedGroup(
++        'maple_tree.glb',
++        treeSpots.map((spot) => ({
++          position: [spot.x, spot.y, spot.z],
++          rotation: [0, spot.ry, 0],
++          scale: spot.h / 6.5,
++        })),
++        { height: 6.5, castShadow: false, receiveShadow: false }
++      );
++      treeInstGroup.userData.noMerge = true;
++      group.add(treeInstGroup);
+     } catch {
+       // ignore if missing
+     }
++  } else {
++    for (const spot of treeSpots) {
++      try {
++        const tree = await loader.createInstance('maple_tree.glb', {
++          height: spot.h,
++          position: [spot.x, spot.y, spot.z],
++          rotation: [0, spot.ry, 0],
++          castShadow: false,
++          receiveShadow: false,
++        });
++        tree.userData.noMerge = true;
++        group.add(tree);
++        swayTrees.push({ obj: tree, phase: spot.z * 0.7 });
++      } catch {
++        // ignore if missing
++      }
++    }
+   }
+ 
+   // 6. Softly Pleated Translucent Sheer Linen Curtains with Real Wind-Gust Cloth Physics
+@@ -197,6 +228,7 @@ export async function buildWindowsAndSky(scene, loader, qualityConfig) {
+     mesh.rotation.y = Math.PI / 2;
+     mesh.position.set(-halfW + 0.22, windowTopY - ch / 2 - 0.01, cz);
+     mesh.castShadow = false;
++    mesh.userData.noMerge = true;
+     group.add(mesh);
+     curtains.push({ mesh, geo, basePos, phase: idx * 1.15, cz, cw, ch, isTied });
+ 
+@@ -210,6 +242,8 @@ export async function buildWindowsAndSky(scene, loader, qualityConfig) {
+     }
+   });
+ 
++  // Losslessly merge static window frames, glass panes, balcony rails & distant silhouettes
++  mergeStaticMeshes(group);
+   scene.add(group);
+ 
+   let currentQuality = qualityConfig;
+@@ -226,46 +260,45 @@ export async function buildWindowsAndSky(scene, loader, qualityConfig) {
+ 
+   // Lightweight 2K WebP sky maps (~343 KB total) for Standard mode — exact HDRI sunset/morning view at 0 FPS cost
+   const stdSkyTex = { golden: null, morning: null };
+-  let stdSkyLoading = null;
++  const stdSkyLoading = { golden: null, morning: null };
+   let currentModeId = DEFAULT_LIGHTING_MODE;
+   const stdSkyRotY = {
+     golden: THREE.MathUtils.degToRad(-118),
+     morning: THREE.MathUtils.degToRad(148),
+   };
+ 
+-  function ensureStdSkyLoaded() {
+-    if (stdSkyTex.golden && stdSkyTex.morning) return Promise.resolve(true);
+-    if (stdSkyLoading) return stdSkyLoading;
++  function ensureStdSkyLoaded(modeId = currentModeId) {
++    const key = modeId === 'morning' ? 'morning' : 'golden';
++    if (stdSkyTex[key]) return Promise.resolve(true);
++    if (stdSkyLoading[key]) return stdSkyLoading[key];
+     const tl = new THREE.TextureLoader();
+-    const loadOne = (url) =>
+-      new Promise((resolve) => {
+-        tl.load(
+-          url,
+-          (tex) => {
+-            tex.mapping = THREE.EquirectangularReflectionMapping;
+-            tex.colorSpace = THREE.SRGBColorSpace;
+-            tex.needsUpdate = true;
+-            resolve(tex);
+-          },
+-          undefined,
+-          () => resolve(null)
+-        );
+-      });
+-    stdSkyLoading = Promise.all([
+-      loadOne('./textures/sky_golden_std.webp'),
+-      loadOne('./textures/sky_morning_std.webp'),
+-    ]).then(([g, m]) => {
+-      stdSkyTex.golden = g;
+-      stdSkyTex.morning = m;
+-      return Boolean(g && m);
++    const url = key === 'morning' ? './textures/sky_morning_std.webp' : './textures/sky_golden_std.webp';
++    stdSkyLoading[key] = new Promise((resolve) => {
++      tl.load(
++        url,
++        (tex) => {
++          tex.mapping = THREE.EquirectangularReflectionMapping;
++          tex.colorSpace = THREE.SRGBColorSpace;
++          tex.needsUpdate = true;
++          stdSkyTex[key] = tex;
++          resolve(true);
++        },
++        undefined,
++        () => resolve(false)
++      );
+     });
+-    return stdSkyLoading;
++    return stdSkyLoading[key];
+   }
+ 
+   function applyStdSkyIfActive() {
+     if (currentQuality.id !== 'standard' && currentQuality.id !== 'lite') return;
+     const tex = currentModeId === 'morning' ? stdSkyTex.morning : stdSkyTex.golden;
+-    if (!tex) return;
++    if (!tex) {
++      ensureStdSkyLoaded(currentModeId).then((ok) => {
++        if (ok) applyStdSkyIfActive();
++      });
++      return;
++    }
+     const rotY = currentModeId === 'morning' ? stdSkyRotY.morning : stdSkyRotY.golden;
+     scene.background = tex;
+     scene.backgroundIntensity = 1.0;
+@@ -274,7 +307,7 @@ export async function buildWindowsAndSky(scene, loader, qualityConfig) {
+   }
+ 
+   if (currentQuality.id === 'standard' || currentQuality.id === 'lite') {
+-    ensureStdSkyLoaded().then((ok) => {
++    ensureStdSkyLoaded(currentModeId).then((ok) => {
+       if (ok) applyStdSkyIfActive();
+     });
+   }
+diff --git a/src/styles/main.css b/src/styles/main.css
+index 660b26d..46ed0ca 100644
+--- a/src/styles/main.css
++++ b/src/styles/main.css
+@@ -1233,3 +1233,42 @@ body.is-locked {
+     min-height: 30px;
+   }
+ }
++
++/* ============================================================================
++   Mobile Compositor & Touch-Scroll Optimization (zero visual quality loss)
++   Eliminates per-frame WebGL framebuffer readbacks from live backdrop-filter
++   and prevents browser pull-to-refresh / overscroll from fighting touchmove.
++   ============================================================================ */
++@media (max-width: 768px), (pointer: coarse) {
++  html,
++  body,
++  .hero-stage,
++  #classroom-canvas {
++    overscroll-behavior: none;
++    touch-action: none;
++    -webkit-tap-highlight-color: transparent;
++  }
++
++  .top-menu,
++  .credits-overlay,
++  .m-index {
++    backdrop-filter: none !important;
++    -webkit-backdrop-filter: none !important;
++  }
++
++  .top-menu {
++    background: rgba(18, 16, 14, 0.94);
++  }
++
++  .credits-overlay {
++    background: rgba(14, 13, 12, 0.92);
++  }
++
++  .m-index {
++    background: rgba(246, 241, 232, 0.97);
++  }
++
++  .menu-trigger {
++    filter: none;
++  }
++}
+diff --git a/src/ui/Preloader.js b/src/ui/Preloader.js
+index f6b72aa..7db9e7f 100644
+--- a/src/ui/Preloader.js
++++ b/src/ui/Preloader.js
+@@ -269,6 +269,30 @@ export class Preloader {
+     // Crisp brief hold at 100%
+     await new Promise((r) => setTimeout(r, 70));
+ 
++    const isMobileReveal =
++      window.innerWidth <= 768 || window.matchMedia?.('(pointer: coarse)').matches;
++
++    if (isMobileReveal) {
++      return new Promise((resolve) => {
++        if (this._exitTl) this._exitTl.kill();
++        this._clearPortalStyles();
++        this._exitTl = gsap.timeline({
++          onComplete: () => {
++            this.rootEl.classList.add('is-done');
++            this.rootEl.style.opacity = '';
++            document.body.classList.remove('is-locked');
++            this.playChromeReveal();
++            onComplete?.();
++            resolve();
++          },
++        });
++        this._exitTl
++          .to(this.flParts, { y: -32, opacity: 0, duration: 0.42, stagger: 0.05, ease: 'power3.in' }, 0)
++          .call(() => onExpandAlmostDone?.(), null, 0.25)
++          .to(this.rootEl, { opacity: 0, duration: 0.55, ease: 'power2.out' }, 0.25);
++      });
++    }
++
+     return new Promise((resolve) => {
+       if (this._exitTl) this._exitTl.kill();
+ 

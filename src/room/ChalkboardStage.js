@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeStaticMeshes } from '../core/MeshMerge.js';
 import { ROOM } from '../config/room.js';
 import { ChalkboardWriter } from './ChalkboardWriter.js';
 import { TeacherRegister } from './TeacherRegister.js';
@@ -71,6 +72,15 @@ function createClassroomCubby(w, h, d, shelves = 3, cols = 3) {
   const cellW = (w - t * 2) / cols;
   const cellH = (h - 0.06) / shelves;
 
+  // Merge cubby wood panels into 1 draw call before adding instanced books
+  mergeStaticMeshes(g);
+
+  // Render all textbooks in this cubby via a SINGLE InstancedMesh (1 draw call vs ~80)
+  const bookTransforms = [];
+  const bookColors = [];
+  const dummy = new THREE.Object3D();
+  const tmpCol = new THREE.Color();
+
   for (let r = 0; r < shelves; r++) {
     const shelfTopY = 0.05 + r * cellH + t / 2;
     for (let c = 0; c < cols; c++) {
@@ -83,18 +93,31 @@ function createClassroomCubby(w, h, d, shelves = 3, cols = 3) {
         const bw = 0.022 + rand() * 0.024;
         const bh = cellH * (0.58 + rand() * 0.28);
         const bd = d * (0.64 + rand() * 0.22);
-        const bMat = new THREE.MeshStandardMaterial({
-          color: bookPalette[Math.floor(rand() * bookPalette.length)],
-          roughness: 0.72,
-        });
-        const book = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, bd), bMat);
-        book.position.set(cursorX + bw / 2, shelfTopY + bh / 2, (rand() - 0.5) * 0.03);
-        book.castShadow = true;
-        book.receiveShadow = true;
-        g.add(book);
+        const hex = bookPalette[Math.floor(rand() * bookPalette.length)];
+        dummy.position.set(cursorX + bw / 2, shelfTopY + bh / 2, (rand() - 0.5) * 0.03);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(bw, bh, bd);
+        dummy.updateMatrix();
+        bookTransforms.push(dummy.matrix.clone());
+        bookColors.push(tmpCol.setHex(hex).clone());
         cursorX += bw + 0.004;
       }
     }
+  }
+
+  if (bookTransforms.length > 0) {
+    const bookGeo = new THREE.BoxGeometry(1, 1, 1);
+    const bookMat = new THREE.MeshStandardMaterial({ roughness: 0.72 });
+    const bookInst = new THREE.InstancedMesh(bookGeo, bookMat, bookTransforms.length);
+    bookInst.castShadow = true;
+    bookInst.receiveShadow = true;
+    for (let i = 0; i < bookTransforms.length; i++) {
+      bookInst.setMatrixAt(i, bookTransforms[i]);
+      bookInst.setColorAt(i, bookColors[i]);
+    }
+    bookInst.instanceMatrix.needsUpdate = true;
+    if (bookInst.instanceColor) bookInst.instanceColor.needsUpdate = true;
+    g.add(bookInst);
   }
 
   return g;
@@ -744,6 +767,12 @@ export async function buildChalkboardStage(scene, loader, qualityConfig) {
   }
 
   await Promise.all(tasks);
+  // Protect dynamic/interactive children before lossless static merge
+  if (boardMesh) boardMesh.userData.noMerge = true;
+  if (clockHitMesh) clockHitMesh.userData.noMerge = true;
+  if (bbPanel) bbPanel.userData.noMerge = true;
+  if (teacherRegister?.group) teacherRegister.group.userData.noMerge = true;
+  mergeStaticMeshes(group);
   scene.add(group);
   return group;
 }

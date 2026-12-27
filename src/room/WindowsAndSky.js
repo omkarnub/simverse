@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeStaticMeshes } from '../core/MeshMerge.js';
 import { ROOM } from '../config/room.js';
 import { LIGHTING_MODES, DEFAULT_LIGHTING_MODE } from '../config/lighting.js';
 import {
@@ -29,6 +30,7 @@ export async function buildWindowsAndSky(scene, loader, qualityConfig) {
   });
   const skyDome = new THREE.Mesh(skyGeo, skyMat);
   skyDome.rotation.y = 0.08;
+  skyDome.userData.noMerge = true;
   group.add(skyDome);
 
   // 2. Multi-pane Japanese Aluminum Sliding Window Frames (cast crisp diagonal shadows)
@@ -37,14 +39,24 @@ export async function buildWindowsAndSky(scene, loader, qualityConfig) {
     metalness: 0.42,
     roughness: 0.36,
   });
-  const glassMat = new THREE.MeshPhysicalMaterial({
-    color: 0xffffff,
-    transparent: true,
-    opacity: 0.08,
-    roughness: 0.06,
-    metalness: 0.04,
-    side: THREE.DoubleSide,
-  });
+  const glassMat = qualityConfig.id === 'lite'
+    ? new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0.08,
+        roughness: 0.06,
+        metalness: 0.04,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    : new THREE.MeshPhysicalMaterial({
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0.08,
+        roughness: 0.06,
+        metalness: 0.04,
+        side: THREE.DoubleSide,
+      });
 
   const bays = [
     { z0: -3.88, z1: -2.16 },
@@ -135,19 +147,38 @@ export async function buildWindowsAndSky(scene, loader, qualityConfig) {
     { x: -10.4, y: -3.1, z: 5.0, h: 6.2, ry: 4.2 },
   ];
 
-  for (const spot of treeSpots) {
+  if (qualityConfig.id === 'lite') {
     try {
-      const tree = await loader.createInstance('maple_tree.glb', {
-        height: spot.h,
-        position: [spot.x, spot.y, spot.z],
-        rotation: [0, spot.ry, 0],
-        castShadow: false,
-        receiveShadow: false,
-      });
-      group.add(tree);
-      swayTrees.push({ obj: tree, phase: spot.z * 0.7 });
+      const treeInstGroup = await loader.createInstancedGroup(
+        'maple_tree.glb',
+        treeSpots.map((spot) => ({
+          position: [spot.x, spot.y, spot.z],
+          rotation: [0, spot.ry, 0],
+          scale: spot.h / 6.5,
+        })),
+        { height: 6.5, castShadow: false, receiveShadow: false }
+      );
+      treeInstGroup.userData.noMerge = true;
+      group.add(treeInstGroup);
     } catch {
       // ignore if missing
+    }
+  } else {
+    for (const spot of treeSpots) {
+      try {
+        const tree = await loader.createInstance('maple_tree.glb', {
+          height: spot.h,
+          position: [spot.x, spot.y, spot.z],
+          rotation: [0, spot.ry, 0],
+          castShadow: false,
+          receiveShadow: false,
+        });
+        tree.userData.noMerge = true;
+        group.add(tree);
+        swayTrees.push({ obj: tree, phase: spot.z * 0.7 });
+      } catch {
+        // ignore if missing
+      }
     }
   }
 
@@ -197,6 +228,7 @@ export async function buildWindowsAndSky(scene, loader, qualityConfig) {
     mesh.rotation.y = Math.PI / 2;
     mesh.position.set(-halfW + 0.22, windowTopY - ch / 2 - 0.01, cz);
     mesh.castShadow = false;
+    mesh.userData.noMerge = true;
     group.add(mesh);
     curtains.push({ mesh, geo, basePos, phase: idx * 1.15, cz, cw, ch, isTied });
 
@@ -210,6 +242,8 @@ export async function buildWindowsAndSky(scene, loader, qualityConfig) {
     }
   });
 
+  // Losslessly merge static window frames, glass panes, balcony rails & distant silhouettes
+  mergeStaticMeshes(group);
   scene.add(group);
 
   let currentQuality = qualityConfig;
@@ -226,46 +260,45 @@ export async function buildWindowsAndSky(scene, loader, qualityConfig) {
 
   // Lightweight 2K WebP sky maps (~343 KB total) for Standard mode — exact HDRI sunset/morning view at 0 FPS cost
   const stdSkyTex = { golden: null, morning: null };
-  let stdSkyLoading = null;
+  const stdSkyLoading = { golden: null, morning: null };
   let currentModeId = DEFAULT_LIGHTING_MODE;
   const stdSkyRotY = {
     golden: THREE.MathUtils.degToRad(-118),
     morning: THREE.MathUtils.degToRad(148),
   };
 
-  function ensureStdSkyLoaded() {
-    if (stdSkyTex.golden && stdSkyTex.morning) return Promise.resolve(true);
-    if (stdSkyLoading) return stdSkyLoading;
+  function ensureStdSkyLoaded(modeId = currentModeId) {
+    const key = modeId === 'morning' ? 'morning' : 'golden';
+    if (stdSkyTex[key]) return Promise.resolve(true);
+    if (stdSkyLoading[key]) return stdSkyLoading[key];
     const tl = new THREE.TextureLoader();
-    const loadOne = (url) =>
-      new Promise((resolve) => {
-        tl.load(
-          url,
-          (tex) => {
-            tex.mapping = THREE.EquirectangularReflectionMapping;
-            tex.colorSpace = THREE.SRGBColorSpace;
-            tex.needsUpdate = true;
-            resolve(tex);
-          },
-          undefined,
-          () => resolve(null)
-        );
-      });
-    stdSkyLoading = Promise.all([
-      loadOne('./textures/sky_golden_std.webp'),
-      loadOne('./textures/sky_morning_std.webp'),
-    ]).then(([g, m]) => {
-      stdSkyTex.golden = g;
-      stdSkyTex.morning = m;
-      return Boolean(g && m);
+    const url = key === 'morning' ? './textures/sky_morning_std.webp' : './textures/sky_golden_std.webp';
+    stdSkyLoading[key] = new Promise((resolve) => {
+      tl.load(
+        url,
+        (tex) => {
+          tex.mapping = THREE.EquirectangularReflectionMapping;
+          tex.colorSpace = THREE.SRGBColorSpace;
+          tex.needsUpdate = true;
+          stdSkyTex[key] = tex;
+          resolve(true);
+        },
+        undefined,
+        () => resolve(false)
+      );
     });
-    return stdSkyLoading;
+    return stdSkyLoading[key];
   }
 
   function applyStdSkyIfActive() {
     if (currentQuality.id !== 'standard' && currentQuality.id !== 'lite') return;
     const tex = currentModeId === 'morning' ? stdSkyTex.morning : stdSkyTex.golden;
-    if (!tex) return;
+    if (!tex) {
+      ensureStdSkyLoaded(currentModeId).then((ok) => {
+        if (ok) applyStdSkyIfActive();
+      });
+      return;
+    }
     const rotY = currentModeId === 'morning' ? stdSkyRotY.morning : stdSkyRotY.golden;
     scene.background = tex;
     scene.backgroundIntensity = 1.0;
@@ -274,7 +307,7 @@ export async function buildWindowsAndSky(scene, loader, qualityConfig) {
   }
 
   if (currentQuality.id === 'standard' || currentQuality.id === 'lite') {
-    ensureStdSkyLoaded().then((ok) => {
+    ensureStdSkyLoaded(currentModeId).then((ok) => {
       if (ok) applyStdSkyIfActive();
     });
   }

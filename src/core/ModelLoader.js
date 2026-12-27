@@ -14,7 +14,7 @@ export class ModelLoader {
   constructor(renderer = null) {
     this.dracoLoader = new DRACOLoader();
     this.dracoLoader.setDecoderPath('./draco/');
-    this.dracoLoader.setDecoderConfig({ type: 'js' });
+    this.dracoLoader.setDecoderConfig({ type: typeof WebAssembly === 'object' ? 'wasm' : 'js' });
 
     this.gltfLoader = new GLTFLoader();
     this.gltfLoader.setDRACOLoader(this.dracoLoader);
@@ -274,10 +274,11 @@ export class ModelLoader {
           }
         }
 
-        if (mat.map) mat.map.anisotropy = 8;
-        if (mat.roughnessMap) mat.roughnessMap.anisotropy = 8;
-        if (mat.bumpMap) mat.bumpMap.anisotropy = 8;
-        if (mat.normalMap) mat.normalMap.anisotropy = 8;
+        const aniso = this.maxAnisotropy ?? 8;
+        if (mat.map) mat.map.anisotropy = aniso;
+        if (mat.roughnessMap) mat.roughnessMap.anisotropy = aniso;
+        if (mat.bumpMap) mat.bumpMap.anisotropy = aniso;
+        if (mat.normalMap) mat.normalMap.anisotropy = aniso;
       });
     });
   }

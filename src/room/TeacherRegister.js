@@ -23,7 +23,7 @@ const ROW_HEIGHT = 242;
 
 function getQualitySpecs(qualityId) {
   if (qualityId === 'lite') {
-    return { w: 1280, h: 1700, aniso: 8, bump: false, brass: false, grainCount: 450, ribbon: false };
+    return { w: 896, h: 1190, aniso: 4, bump: false, brass: false, grainCount: 450, ribbon: false };
   }
   if (qualityId === 'high') {
     return { w: 1536, h: 2040, aniso: 16, bump: true, brass: true, grainCount: 1600, ribbon: true };
@@ -658,7 +658,14 @@ export class TeacherRegister {
         document.fonts.load('400 44px "Patrick Hand"'),
         document.fonts.load('600 46px "Cinzel"'),
       ])
-        .then(() => this._paintPages())
+        .then(() => {
+          const run = () => this._paintPages();
+          if (typeof window.__simverseWhenScrollIdle === 'function') {
+            window.__simverseWhenScrollIdle(run);
+          } else {
+            run();
+          }
+        })
         .catch(() => {});
     }
   }

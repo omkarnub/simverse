@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeStaticMeshes } from '../core/MeshMerge.js';
 import { ROOM } from '../config/room.js';
 import {
   createWoodFloorTextures,
@@ -411,6 +412,11 @@ export function buildRoomShell(scene) {
     fGroup.add(halo);
     detailGroup.add(fGroup);
   });
+
+  // Losslessly merge static room architecture by material (~110 draw calls -> ~14)
+  mergeStaticMeshes(baseShellGroup);
+  baseShellGroup.userData.noMerge = true;
+  mergeStaticMeshes(group);
 
   scene.add(group);
 

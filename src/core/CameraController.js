@@ -362,6 +362,7 @@ export class CameraController {
 
   _bindEvents() {
     this.onPointerMove = (e) => {
+      if (e.pointerType === 'touch') return; // prevent parallax micro-jitter during touch scroll
       this.pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
       this.pointer.y = (e.clientY / window.innerHeight) * 2 - 1;
     };
@@ -414,28 +415,38 @@ export class CameraController {
       }
     };
 
+    this._isTouching = false;
+    this._touchCoastVel = 0;
+
     this.onTouchStart = (e) => {
       if (!this.railEnabled || this.railLocked || e.touches.length !== 1) {
+        this._isTouching = false;
         this._touchStartY = null;
         this._lastTouchY = null;
         this._touchVelocity = 0;
+        this._touchCoastVel = 0;
         return;
       }
+      this._isTouching = true;
       this._touchStartY = e.touches[0].clientY;
       this._lastTouchY = e.touches[0].clientY;
       this._lastTouchTime = performance.now();
       this._touchVelocity = 0;
+      this._touchCoastVel = 0; // catch mid-coast immediately
     };
 
     this.onTouchMove = (e) => {
       if (!this.railEnabled || this.railLocked || e.touches.length !== 1 || this._lastTouchY === null) {
-        if (e.touches.length !== 1) this._lastTouchY = null;
+        if (e.touches.length !== 1) {
+          this._isTouching = false;
+          this._lastTouchY = null;
+        }
         return;
       }
       const currY = e.touches[0].clientY;
       const dy = this._lastTouchY - currY;
       this._lastTouchY = currY;
-      if (Math.abs(dy) < 0.5) return;
+      if (Math.abs(dy) < 0.35) return;
 
       if (this.isAnimating) {
         this.isAnimating = false;
@@ -445,23 +456,25 @@ export class CameraController {
       this.isPausedMidway = false;
       this.isViewingNoticeBoard = false;
 
-      // Controlled silky touch-drag scroll with gentle inertial velocity tracking
+      // Silky native-feel touch drag with smoothed velocity tracking
       const now = performance.now();
-      const dtMs = Math.max(8, now - this._lastTouchTime);
+      const dtSec = Math.max(0.008, Math.min(0.08, (now - this._lastTouchTime) * 0.001));
       this._lastTouchTime = now;
       const norm = dy / Math.max(360, window.innerHeight * 0.78);
       const step = norm * 0.30;
       this.targetProgress = THREE.MathUtils.clamp(this.targetProgress + step, 0, 1);
-      const instVel = step / (dtMs * 0.001);
-      this._touchVelocity = THREE.MathUtils.lerp(this._touchVelocity, instVel, 0.55);
+      const instVel = THREE.MathUtils.clamp(step / dtSec, -1.6, 1.6);
+      this._touchVelocity = THREE.MathUtils.lerp(this._touchVelocity, instVel, 0.45);
     };
 
     this.onTouchEnd = () => {
+      this._isTouching = false;
       const now = performance.now();
-      const stale = this._lastTouchTime > 0 && now - this._lastTouchTime > 120;
-      if (!stale && this.railEnabled && !this.railLocked && Math.abs(this._touchVelocity) > 0.02) {
-        const glide = THREE.MathUtils.clamp(this._touchVelocity * 0.22, -0.09, 0.09);
-        this.targetProgress = THREE.MathUtils.clamp(this.targetProgress + glide, 0, 1);
+      const stale = this._lastTouchTime > 0 && now - this._lastTouchTime > 110;
+      if (!stale && this.railEnabled && !this.railLocked && Math.abs(this._touchVelocity) > 0.025) {
+        this._touchCoastVel = THREE.MathUtils.clamp(this._touchVelocity * 0.65, -0.95, 0.95);
+      } else {
+        this._touchCoastVel = 0;
       }
       this._touchStartY = null;
       this._lastTouchY = null;
@@ -469,9 +482,11 @@ export class CameraController {
     };
 
     this.onTouchCancel = () => {
+      this._isTouching = false;
       this._touchStartY = null;
       this._lastTouchY = null;
       this._touchVelocity = 0;
+      this._touchCoastVel = 0;
     };
 
     window.addEventListener('pointermove', this.onPointerMove, { passive: true });
@@ -607,7 +622,20 @@ export class CameraController {
       baseTarget = this.pausedTarget;
       targetFov = this.pausedFov;
     } else {
-      const damping = this.prefersReducedMotion ? 1.0 : 1 - Math.exp(-6.2 * dt);
+      // Integrate smooth inertial coasting after touch flick release
+      if (!this._isTouching && Math.abs(this._touchCoastVel) > 0.0015) {
+        this.targetProgress = THREE.MathUtils.clamp(
+          this.targetProgress + this._touchCoastVel * dt,
+          0,
+          1
+        );
+        this._touchCoastVel *= Math.exp(-4.6 * dt);
+        if (this.targetProgress <= 0 || this.targetProgress >= 1 || Math.abs(this._touchCoastVel) < 0.0015) {
+          this._touchCoastVel = 0;
+        }
+      }
+      const dampRate = this._isTouching ? 10.5 : (Math.abs(this._touchCoastVel) > 0 ? 7.4 : 6.2);
+      const damping = this.prefersReducedMotion ? 1.0 : 1 - Math.exp(-dampRate * dt);
       this.smoothProgress += (this.targetProgress - this.smoothProgress) * damping;
       if (Math.abs(this.targetProgress - this.smoothProgress) < 0.00015) {
         this.smoothProgress = this.targetProgress;

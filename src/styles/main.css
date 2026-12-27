@@ -1233,3 +1233,42 @@ body.is-locked {
     min-height: 30px;
   }
 }
+
+/* ============================================================================
+   Mobile Compositor & Touch-Scroll Optimization (zero visual quality loss)
+   Eliminates per-frame WebGL framebuffer readbacks from live backdrop-filter
+   and prevents browser pull-to-refresh / overscroll from fighting touchmove.
+   ============================================================================ */
+@media (max-width: 768px), (pointer: coarse) {
+  html,
+  body,
+  .hero-stage,
+  #classroom-canvas {
+    overscroll-behavior: none;
+    touch-action: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .top-menu,
+  .credits-overlay,
+  .m-index {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+
+  .top-menu {
+    background: rgba(18, 16, 14, 0.94);
+  }
+
+  .credits-overlay {
+    background: rgba(14, 13, 12, 0.92);
+  }
+
+  .m-index {
+    background: rgba(246, 241, 232, 0.97);
+  }
+
+  .menu-trigger {
+    filter: none;
+  }
+}

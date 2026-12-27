@@ -20,7 +20,7 @@ export class LightingRig {
     this.quality = qualityConfig;
     this.modeId = DEFAULT_LIGHTING_MODE;
 
-    if (!rectAreaInited) {
+    if (qualityConfig.rectAreaLights && !rectAreaInited) {
       RectAreaLightUniformsLib.init();
       rectAreaInited = true;
     }
@@ -113,7 +113,8 @@ export class LightingRig {
     // 10. Dynamic Studio Accent Rim Light (zero-shadow; glides gently onto the active Table 01-09 apparatus)
     this.tableStudioRim = new THREE.PointLight(0xfff4e0, 0.0, 2.1, 2.0);
     this.tableStudioRim.position.set(0, ROOM.deskHeight + 0.48, 0);
-    this.tableStudioRim.visible = false;
+    // Keep visible=true permanently so Three.js NEVER recompiles all scene shaders mid-scroll
+    this.tableStudioRim.visible = true;
     this.scene.add(this.tableStudioRim);
     this._rimTargetPos = new THREE.Vector3(0, ROOM.deskHeight + 0.48, 0);
 
@@ -325,11 +326,15 @@ export class LightingRig {
     }
 
     this.tableStudioRim.intensity += (targetIntensity - this.tableStudioRim.intensity) * damp;
-    this.tableStudioRim.visible = this.tableStudioRim.intensity > 0.005;
+    if (this.tableStudioRim.intensity < 0.002) this.tableStudioRim.intensity = 0;
   }
 
   applyQuality(qualityConfig) {
     this.quality = qualityConfig;
+    if (qualityConfig.rectAreaLights && !rectAreaInited) {
+      RectAreaLightUniformsLib.init();
+      rectAreaInited = true;
+    }
     this.sun.castShadow = qualityConfig.shadows;
     if (this.sun.shadow.mapSize.width !== qualityConfig.shadowMapSize) {
       this.sun.shadow.mapSize.set(qualityConfig.shadowMapSize, qualityConfig.shadowMapSize);
