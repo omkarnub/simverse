@@ -195,15 +195,35 @@ export function buildRoomShell(scene, isMobileLite = false) {
   addDetailBox(0.28, 0.07, 7.55, halfW + 0.10, doorHeight + 0.035, 0, trimWoodMat, true, true);
   addDetailBox(0.28, 0.06, 7.55, halfW + 0.10, transomTop, 0, trimWoodMat, true, true);
 
-  // Frosted glass upper transom windows letting cool corridor light glow softly through
+  // Frosted glass vertical corridor gradient (recessed hallway depth instead of flat white slabs)
+  const frostC = document.createElement('canvas');
+  frostC.width = 128;
+  frostC.height = 256;
+  const fCtx = frostC.getContext('2d');
+  const fGrad = fCtx.createLinearGradient(0, 0, 0, 256);
+  fGrad.addColorStop(0.0, '#dce5ef');
+  fGrad.addColorStop(0.55, '#c2cedb');
+  fGrad.addColorStop(0.85, '#9eaab8');
+  fGrad.addColorStop(1.0, '#8591a0');
+  fCtx.fillStyle = fGrad;
+  fCtx.fillRect(0, 0, 128, 256);
+  // Subtle recessed edge vignette along glass perimeter
+  fCtx.strokeStyle = 'rgba(32, 40, 50, 0.26)';
+  fCtx.lineWidth = 10;
+  fCtx.strokeRect(5, 5, 118, 246);
+  const frostedGlassTex = new THREE.CanvasTexture(frostC);
+  frostedGlassTex.colorSpace = THREE.SRGBColorSpace;
+
+  // Frosted glass upper transom & door panes letting diffused corridor light through
   const corridorGlassMat = new THREE.MeshStandardMaterial({
-    color: 0xd0dce8,
+    map: frostedGlassTex,
+    color: 0xd8e2ec,
     emissive: 0x8ea8c7,
-    emissiveIntensity: 0.36,
-    roughness: 0.24,
-    metalness: 0.05,
+    emissiveIntensity: 0.26,
+    roughness: 0.32,
+    metalness: 0.04,
     transparent: true,
-    opacity: 0.56,
+    opacity: 0.68,
   });
   addDetailBox(0.03, transomTop - doorHeight - 0.08, 7.4, halfW + 0.12, (doorHeight + transomTop) / 2, 0, corridorGlassMat, false, false);
 
@@ -212,34 +232,65 @@ export function buildRoomShell(scene, isMobileLite = false) {
     addDetailBox(0.07, transomTop - doorHeight, 0.045, halfW + 0.10, (doorHeight + transomTop) / 2, tz, trimWoodMat, true, true);
   }
 
-  // Authentic Japanese Sliding Wooden Doors (kept visible in all modes)
+  // Authentic Japanese Sliding Wooden Doors (wood grain, recessed glass bead, sliding tracks & pulls)
   const doorWoodMat = new THREE.MeshStandardMaterial({
-    color: 0x8f623e,
-    roughness: 0.56,
+    map: createWoodPanelTexture('#8b5f3d', '#744c2e'),
+    roughness: 0.58,
     metalness: 0.03,
   });
+  const doorTrackMat = new THREE.MeshStandardMaterial({
+    color: 0x868c94,
+    metalness: 0.62,
+    roughness: 0.38,
+  });
   const metalPullMat = new THREE.MeshStandardMaterial({
-    color: 0x3b3f45,
-    metalness: 0.65,
-    roughness: 0.35,
+    color: 0x2d3138,
+    metalness: 0.70,
+    roughness: 0.30,
+  });
+  const pullPlateMat = new THREE.MeshStandardMaterial({
+    color: 0x9aa0a8,
+    metalness: 0.72,
+    roughness: 0.32,
   });
 
   doorOpenings.forEach(({ zCenter, width: dw }) => {
     addDetailBox(0.26, doorHeight, 0.06, halfW + 0.10, doorHeight / 2, zCenter - dw / 2, trimWoodMat, true, true);
     addDetailBox(0.26, doorHeight, 0.06, halfW + 0.10, doorHeight / 2, zCenter + dw / 2, trimWoodMat, true, true);
+    // Top & bottom aluminum sliding door tracks
+    addDetailBox(0.14, 0.014, dw, halfW + 0.09, 0.007, zCenter, doorTrackMat, false, true);
+    addDetailBox(0.14, 0.022, dw, halfW + 0.09, doorHeight - 0.011, zCenter, doorTrackMat, false, true);
 
     const leafW = dw / 2 + 0.03;
     [-1, 1].forEach((side, li) => {
       const lz = zCenter + side * (dw / 4 - 0.01);
       const lx = halfW + (li === 0 ? 0.06 : 0.12);
-      addDetailBox(0.04, 1.02, leafW, lx, 0.51, lz, doorWoodMat, true, true);
-      addDetailBox(0.04, doorHeight, 0.08, lx, doorHeight / 2, lz - leafW / 2 + 0.04, doorWoodMat, true, true);
-      addDetailBox(0.04, doorHeight, 0.08, lx, doorHeight / 2, lz + leafW / 2 - 0.04, doorWoodMat, true, true);
-      addDetailBox(0.04, 0.10, leafW, lx, doorHeight - 0.05, lz, doorWoodMat, true, true);
-      addDetailBox(0.018, 1.06, leafW - 0.16, lx, 1.56, lz, corridorGlassMat, false, false);
-      addDetailBox(0.05, 0.14, 0.032, lx - 0.01, 1.04, lz - side * (leafW / 2 - 0.11), metalPullMat, false, false);
+      addDetailBox(0.042, 1.02, leafW, lx, 0.51, lz, doorWoodMat, true, true);
+      addDetailBox(0.042, doorHeight, 0.08, lx, doorHeight / 2, lz - leafW / 2 + 0.04, doorWoodMat, true, true);
+      addDetailBox(0.042, doorHeight, 0.08, lx, doorHeight / 2, lz + leafW / 2 - 0.04, doorWoodMat, true, true);
+      addDetailBox(0.042, 0.10, leafW, lx, doorHeight - 0.05, lz, doorWoodMat, true, true);
+      // Recessed mid-glazing horizontal mullion bar + frosted pane
+      addDetailBox(0.028, 0.026, leafW - 0.14, lx, 1.58, lz, trimWoodMat, false, true);
+      addDetailBox(0.016, 1.06, leafW - 0.16, lx + 0.008, 1.56, lz, corridorGlassMat, false, false);
+      // Recessed metallic finger-pull surround + dark pocket
+      const pullZ = lz - side * (leafW / 2 - 0.11);
+      addDetailBox(0.046, 0.145, 0.038, lx - 0.006, 1.04, pullZ, pullPlateMat, false, false);
+      addDetailBox(0.048, 0.105, 0.020, lx - 0.008, 1.04, pullZ, metalPullMat, false, false);
     });
   });
+
+  // 5a-2. Protruding 3D wooden chair-rail cap molding along wainscot/plaster seam (visible in all modes)
+  const chairRailMat = new THREE.MeshStandardMaterial({
+    color: 0x764f30,
+    roughness: 0.56,
+    metalness: 0.02,
+  });
+  // Front wall chair rail
+  addDetailBox(width - 0.04, 0.034, 0.046, 0, wainscotH + 0.005, -halfL + 0.022, chairRailMat, false, true);
+  // Back wall chair rail
+  addDetailBox(width - 0.04, 0.034, 0.046, 0, wainscotH + 0.005, halfL - 0.022, chairRailMat, false, true);
+  // Right central wall chair rail (between corridor doors)
+  addDetailBox(0.046, 0.034, 4.34, halfW - 0.022, wainscotH + 0.005, 0, chairRailMat, false, true);
 
   // 5b. Real Exterior Corridor Hallway behind right sliding doors & transoms (kept visible in all modes)
   const hallW = 2.2;
@@ -405,6 +456,12 @@ export function buildRoomShell(scene, isMobileLite = false) {
         fGroup.add(cap);
       });
     });
+    // Subtle metallic diffuser louver ribs spanning across the dual tubes
+    for (let rx = -0.52; rx <= 0.521; rx += 0.13) {
+      const rib = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.022, 0.145), fixtureBodyMat);
+      rib.position.set(fx + rx, mountY - 0.032, fz);
+      fGroup.add(rib);
+    }
     // Soft cool-white glow plane right beneath tubes
     const halo = new THREE.Mesh(new THREE.PlaneGeometry(1.72, 0.56), tubeGlowMat);
     halo.rotation.x = Math.PI / 2;
@@ -449,11 +506,11 @@ export function buildRoomShell(scene, isMobileLite = false) {
         wallMat.roughness = 0.96;
         wallMat.envMapIntensity = 0.04;
 
-        // Soft cool-tinted daylight fluorescent tube glow (5600K-6200K, subtle soft bloom)
-        tubeMat.emissiveIntensity = isMorning ? 1.55 : 1.35;
-        tubeMat.color.setHex(0xeaf4ff);
-        tubeMat.emissive.setHex(isMorning ? 0xd6ebff : 0xdfefff);
-        tubeGlowMat.opacity = isMorning ? 0.68 : 0.60;
+        // Dim ceiling tubes in Golden Afternoon so natural window sunlight dominates; crisp in Morning
+        tubeMat.emissiveIntensity = isMorning ? 1.45 : 0.72;
+        tubeMat.color.setHex(isMorning ? 0xeaf4ff : 0xf4eee4);
+        tubeMat.emissive.setHex(isMorning ? 0xd6ebff : 0xe8dcc8);
+        tubeGlowMat.opacity = isMorning ? 0.58 : 0.24;
 
         corridorGlassMat.emissiveIntensity = isMorning ? 0.28 : 0.20;
         hallGlowMat.color.setHex(isMorning ? 0xd4e4f6 : 0xd8d0c4);

@@ -200,13 +200,13 @@ export function createWallPlasterTextures() {
     dCtx.fillRect(mx - mr, my - mr, mr * 2, mr * 2);
   }
 
-  // Fine plaster pores & mineral grain (both diffuse & bump)
-  for (let i = 0; i < 16000; i++) {
+  // Soft, restrained painted-plaster micro-grain (avoids noisy high-frequency speckle)
+  for (let i = 0; i < 5500; i++) {
     const x = rand() * w;
     const y = rand() * h;
-    const sz = rand() > 0.8 ? 2 : 1;
-    const dark = rand() > 0.45;
-    dCtx.fillStyle = dark ? 'rgba(65,62,56,0.11)' : 'rgba(252,250,245,0.09)';
+    const sz = rand() > 0.72 ? 2 : 1;
+    const dark = rand() > 0.48;
+    dCtx.fillStyle = dark ? 'rgba(72,68,62,0.045)' : 'rgba(252,250,245,0.04)';
     dCtx.fillRect(x, y, sz, sz);
     bCtx.fillStyle = dark ? 'rgba(42,42,42,0.55)' : 'rgba(205,205,205,0.45)';
     bCtx.fillRect(x, y, sz, sz);

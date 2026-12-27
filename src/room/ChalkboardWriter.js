@@ -140,25 +140,40 @@ export class ChalkboardWriter {
   }
 
   _paintCleanSlate(ctx, w, h) {
+    // Dusty matte Japanese classroom greenboard (avoids crushing to black under AgX)
     const bg = ctx.createLinearGradient(0, 0, w, h);
-    bg.addColorStop(0, '#224637');
-    bg.addColorStop(0.5, '#1d3e31');
-    bg.addColorStop(1, '#173327');
+    bg.addColorStop(0, '#2c5545');
+    bg.addColorStop(0.5, '#254a3c');
+    bg.addColorStop(1, '#204033');
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, w, h);
 
-    // Subtle authentic eraser clouds
+    // Subtle authentic eraser clouds & horizontal chalk-wipe streaks
     const rand = createRng(31415);
     const sx = w / BOARD_W;
-    for (let i = 0; i < 44; i++) {
+    const sy = h / BOARD_H;
+    for (let i = 0; i < 52; i++) {
       const x = rand() * w;
       const y = rand() * h;
-      const rx = (120 + rand() * 240) * sx;
+      const rx = (130 + rand() * 260) * sx;
       const grad = ctx.createRadialGradient(x, y, 4, x, y, rx);
-      grad.addColorStop(0, 'rgba(226, 238, 230, 0.028)');
-      grad.addColorStop(1, 'rgba(226, 238, 230, 0)');
+      grad.addColorStop(0, 'rgba(228, 240, 232, 0.042)');
+      grad.addColorStop(1, 'rgba(228, 240, 232, 0)');
       ctx.fillStyle = grad;
       ctx.fillRect(x - rx, y - rx, rx * 2, rx * 2);
+    }
+    for (let i = 0; i < 34; i++) {
+      const x = rand() * w * 0.85;
+      const y = (90 + rand() * (BOARD_H - 180)) * sy;
+      const sw = (240 + rand() * 520) * sx;
+      const sh = (18 + rand() * 44) * sy;
+      const wg = ctx.createLinearGradient(x, y, x + sw, y);
+      wg.addColorStop(0, 'rgba(232, 242, 235, 0)');
+      wg.addColorStop(0.25, 'rgba(232, 242, 235, 0.036)');
+      wg.addColorStop(0.75, 'rgba(232, 242, 235, 0.032)');
+      wg.addColorStop(1, 'rgba(232, 242, 235, 0)');
+      ctx.fillStyle = wg;
+      ctx.fillRect(x, y, sw, sh);
     }
 
     // Subtle 3-panel slate seams

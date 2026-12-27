@@ -62,7 +62,7 @@ function createClassroomCubby(w, h, d, shelves = 3, cols = 3) {
   }
 
   // Populate cubbies with varied colorful Japanese textbooks & folders
-  const bookPalette = [0x355c7d, 0x9c463c, 0x3b6e52, 0xb88b3b, 0x5d4c7a, 0xd4cbb8, 0x2c3e50, 0x8a5a3b];
+  const bookPalette = [0x4b5c6b, 0x7c504a, 0x4f6356, 0x9a825c, 0x5f5a68, 0xc7bfb0, 0x3b444d, 0x79614d, 0xb2a898];
   let seed = Math.round(w * 100 + h * 37);
   const rand = () => {
     seed = (seed * 16807) % 2147483647;
@@ -107,7 +107,7 @@ function createClassroomCubby(w, h, d, shelves = 3, cols = 3) {
 
   if (bookTransforms.length > 0) {
     const bookGeo = new THREE.BoxGeometry(1, 1, 1);
-    const bookMat = new THREE.MeshStandardMaterial({ roughness: 0.72 });
+    const bookMat = new THREE.MeshStandardMaterial({ roughness: 0.84 });
     const bookInst = new THREE.InstancedMesh(bookGeo, bookMat, bookTransforms.length);
     bookInst.castShadow = true;
     bookInst.receiveShadow = true;
@@ -194,11 +194,12 @@ function createWornPodiumTopTexture() {
 
 function createTeacherPodium() {
   const g = new THREE.Group();
-  const woodTex = createWoodPanelTexture('#664023', '#4e2f18');
-  const woodMat = new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.62, metalness: 0.03 });
-  const topMat = new THREE.MeshStandardMaterial({ map: createWornPodiumTopTexture(), roughness: 0.58, metalness: 0.03 });
-  const trimMat = new THREE.MeshStandardMaterial({ color: 0x3b2312, roughness: 0.66, metalness: 0.04 });
-  const kickMat = new THREE.MeshStandardMaterial({ color: 0x26170d, roughness: 0.78 });
+  const woodTex = createWoodPanelTexture('#7b5130', '#633e23');
+  const woodMat = new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.60, metalness: 0.03 });
+  const topMat = new THREE.MeshStandardMaterial({ map: createWornPodiumTopTexture(), roughness: 0.56, metalness: 0.03 });
+  const trimMat = new THREE.MeshStandardMaterial({ color: 0x4e311b, roughness: 0.64, metalness: 0.04 });
+  const lipBevelMat = new THREE.MeshStandardMaterial({ color: 0x966841, roughness: 0.50, metalness: 0.03 });
+  const kickMat = new THREE.MeshStandardMaterial({ color: 0x2b1b10, roughness: 0.78 });
 
   const w = 0.96;
   const h = 0.96;
@@ -259,11 +260,15 @@ function createTeacherPodium() {
   top.receiveShadow = true;
   g.add(top);
 
-  // Raised dark front lip rail on podium top
+  // Raised front lip rail + lighter beveled wood edge strip on podium top
   const lip = new THREE.Mesh(new THREE.BoxGeometry(w + 0.04, 0.042, 0.022), trimMat);
   lip.position.set(0, h + 0.035, d / 2 + 0.01);
   lip.castShadow = true;
   g.add(lip);
+  const topBevelEdge = new THREE.Mesh(new THREE.BoxGeometry(w + 0.085, 0.014, 0.018), lipBevelMat);
+  topBevelEdge.position.set(0, h + 0.016, d / 2 + 0.032);
+  topBevelEdge.receiveShadow = true;
+  g.add(topBevelEdge);
 
   const surfaceY = h + 0.019;
 
@@ -493,18 +498,54 @@ export async function buildChalkboardStage(scene, loader, qualityConfig) {
   buildNoticeBoard(-2.74, 'left');
   buildNoticeBoard(2.74, 'right');
 
-  // 3. Above Chalkboard: Centered Classic PA Wall Speaker + Framed Calligraphy + Wall Clock
+  // 3. Above Chalkboard: Centered Classic PA Wall Speaker (woven acoustic grille) + Framed Calligraphy + Wall Clock
+  const spkCanvas = document.createElement('canvas');
+  spkCanvas.width = 256;
+  spkCanvas.height = 160;
+  const spkCtx = spkCanvas.getContext('2d');
+  spkCtx.fillStyle = '#252320';
+  spkCtx.fillRect(0, 0, 256, 160);
+  // Subtle dark woven speaker cloth crosshatch
+  spkCtx.strokeStyle = 'rgba(215, 205, 190, 0.11)';
+  spkCtx.lineWidth = 1;
+  for (let x = 0; x < 256; x += 4) {
+    spkCtx.beginPath();
+    spkCtx.moveTo(x, 0);
+    spkCtx.lineTo(x, 160);
+    spkCtx.stroke();
+  }
+  for (let y = 0; y < 160; y += 4) {
+    spkCtx.beginPath();
+    spkCtx.moveTo(0, y);
+    spkCtx.lineTo(256, y);
+    spkCtx.stroke();
+  }
+  // Faint circular acoustic driver silhouette behind cloth
+  const coneGrad = spkCtx.createRadialGradient(128, 80, 12, 128, 80, 62);
+  coneGrad.addColorStop(0, 'rgba(8, 7, 6, 0.55)');
+  coneGrad.addColorStop(0.75, 'rgba(12, 11, 10, 0.25)');
+  coneGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  spkCtx.fillStyle = coneGrad;
+  spkCtx.fillRect(0, 0, 256, 160);
+  // Recessed inner border shadow
+  spkCtx.strokeStyle = 'rgba(0, 0, 0, 0.65)';
+  spkCtx.lineWidth = 8;
+  spkCtx.strokeRect(4, 4, 248, 152);
+  const spkGrilleTex = new THREE.CanvasTexture(spkCanvas);
+  spkGrilleTex.colorSpace = THREE.SRGBColorSpace;
+  spkGrilleTex.anisotropy = 4;
+
   const speakerBox = new THREE.Mesh(
     new THREE.BoxGeometry(0.42, 0.30, 0.14),
-    new THREE.MeshStandardMaterial({ color: 0x6f553d, roughness: 0.62 })
+    new THREE.MeshStandardMaterial({ color: 0x6f553d, roughness: 0.60 })
   );
   speakerBox.position.set(0, 2.66, frontZ + 0.07);
   speakerBox.castShadow = true;
   group.add(speakerBox);
 
   const speakerGrille = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.34, 0.22),
-    new THREE.MeshStandardMaterial({ color: 0x2d2a27, roughness: 0.9 })
+    new THREE.PlaneGeometry(0.35, 0.23),
+    new THREE.MeshStandardMaterial({ map: spkGrilleTex, roughness: 0.92, metalness: 0.02 })
   );
   speakerGrille.position.set(0, 2.66, frontZ + 0.142);
   group.add(speakerGrille);
@@ -605,22 +646,69 @@ export async function buildChalkboardStage(scene, loader, qualityConfig) {
   group.add(frontCubby);
   addContactShadow(1.36, 0.56, -3.32, stageH, -4.48);
 
-  // Classic wall-mounted classroom TV/monitor in front-left corner (signature anime touch)
+  // Classic wall-mounted classroom TV/monitor in front-left corner (raised bezel + glossy CRT glass)
   const tvGroup = new THREE.Group();
   tvGroup.position.set(-3.35, 2.46, -4.42);
   tvGroup.rotation.y = 0.26;
-  const tvBody = new THREE.Mesh(
-    new THREE.BoxGeometry(0.68, 0.46, 0.24),
-    new THREE.MeshStandardMaterial({ color: 0x3b4048, roughness: 0.52, metalness: 0.18 })
-  );
+  const tvBodyMat = new THREE.MeshStandardMaterial({ color: 0x353a42, roughness: 0.46, metalness: 0.22 });
+  const tvBezelMat = new THREE.MeshStandardMaterial({ color: 0x22262c, roughness: 0.34, metalness: 0.26 });
+  const tvBody = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.46, 0.24), tvBodyMat);
   tvBody.castShadow = true;
   tvGroup.add(tvBody);
+
+  // Subtle diagonal window-glass sheen baked onto dark CRT screen
+  const tvCanvas = document.createElement('canvas');
+  tvCanvas.width = 256;
+  tvCanvas.height = 160;
+  const tvCtx = tvCanvas.getContext('2d');
+  const tvGrad = tvCtx.createLinearGradient(0, 0, 256, 160);
+  tvGrad.addColorStop(0, '#202a36');
+  tvGrad.addColorStop(0.32, '#131922');
+  tvGrad.addColorStop(1, '#0b0f15');
+  tvCtx.fillStyle = tvGrad;
+  tvCtx.fillRect(0, 0, 256, 160);
+  tvCtx.fillStyle = 'rgba(220, 232, 245, 0.06)';
+  tvCtx.beginPath();
+  tvCtx.moveTo(14, 10);
+  tvCtx.lineTo(118, 10);
+  tvCtx.lineTo(64, 150);
+  tvCtx.lineTo(14, 150);
+  tvCtx.closePath();
+  tvCtx.fill();
+  const tvScreenTex = new THREE.CanvasTexture(tvCanvas);
+  tvScreenTex.colorSpace = THREE.SRGBColorSpace;
+
   const tvScreen = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.58, 0.36),
-    new THREE.MeshStandardMaterial({ color: 0x161d26, roughness: 0.16, metalness: 0.25 })
+    new THREE.PlaneGeometry(0.56, 0.34),
+    new THREE.MeshPhysicalMaterial({
+      map: tvScreenTex,
+      roughness: 0.12,
+      metalness: 0.08,
+      clearcoat: 0.85,
+      clearcoatRoughness: 0.10,
+      envMapIntensity: 0.9,
+    })
   );
   tvScreen.position.z = 0.122;
   tvGroup.add(tvScreen);
+
+  // Raised 4-sided front bezel framing the screen + tiny standby LED
+  [
+    [0.66, 0.04, 0.018, 0, 0.195, 0.126],
+    [0.66, 0.055, 0.018, 0, -0.192, 0.126],
+    [0.045, 0.36, 0.018, -0.305, 0.005, 0.126],
+    [0.045, 0.36, 0.018, 0.305, 0.005, 0.126],
+  ].forEach(([bw, bh, bd, bx, by, bz]) => {
+    const b = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, bd), tvBezelMat);
+    b.position.set(bx, by, bz);
+    tvGroup.add(b);
+  });
+  const tvLed = new THREE.Mesh(
+    new THREE.BoxGeometry(0.012, 0.008, 0.006),
+    new THREE.MeshBasicMaterial({ color: 0xc94a3a })
+  );
+  tvLed.position.set(0.25, -0.192, 0.136);
+  tvGroup.add(tvLed);
   const tvMount = new THREE.Mesh(
     new THREE.CylinderGeometry(0.025, 0.025, 0.48, 8),
     new THREE.MeshStandardMaterial({ color: 0x5c626b, metalness: 0.6, roughness: 0.35 })
