@@ -333,6 +333,48 @@ export class CameraController {
     return true;
   }
 
+  /**
+   * Smooth cinematic dolly-dive directly into the active physical apparatus
+   * (paired with the simulation overlay fade-in so entering a lab feels seamless).
+   */
+  flyToDivePose(targetCoords, duration = 0.56, onComplete = null) {
+    const [tx, ty, tz] = targetCoords;
+    this.isIntroHold = false;
+    this.isPausedMidway = false;
+    this.isViewingNoticeBoard = false;
+    this.controls.enabled = false;
+
+    this.startPos.copy(this.camera.position);
+    this.startTarget.copy(this.currentTarget);
+    this.startFov = this.camera.fov;
+
+    // Step smoothly forward along the camera -> apparatus vector & narrow FOV slightly (cinematic dolly)
+    const dir = new THREE.Vector3(tx, ty, tz).sub(this.camera.position);
+    const dist = dir.length();
+    if (dist > 0.01) dir.divideScalar(dist);
+    const moveDist = Math.max(0.1, dist - 0.22);
+    this.endPos.copy(this.camera.position).addScaledVector(dir, moveDist);
+    this.endTarget.set(tx, ty, tz);
+    this.endFov = Math.max(30, this.camera.fov - 8);
+    this.syncRailDuringAnim = false;
+
+    this.animMode = 'smoother';
+    this.animElapsed = 0;
+    this.animDuration = this.prefersReducedMotion ? 0.01 : duration;
+    this.isAnimating = true;
+    this._onAnimComplete = () => {
+      onComplete?.();
+    };
+  }
+
+  /**
+   * Reverse dolly pull-out back to the exact active table stop when closing an embedded lab.
+   */
+  returnFromDive(duration = 0.58, onComplete = null) {
+    const stopIdx = THREE.MathUtils.clamp(this.currentStopIndex, 0, CINEMA_STOPS.length - 1);
+    this.goToStopIndex(stopIdx, this.prefersReducedMotion ? 0.01 : duration, onComplete);
+  }
+
   flyToRailStop(targetT, duration = 1.50, onComplete = null) {
     let bestIdx = 0;
     let bestDist = Infinity;

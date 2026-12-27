@@ -94,6 +94,15 @@
           </span>
         </div>
 
+        <div class="top-menu-row">
+          <span class="top-menu-label">Sound</span>
+          <span class="top-menu-gfx" role="group" aria-label="Ambient classroom sound">
+            <button type="button" class="gfx-btn" id="sound-on-btn" data-sound="on" aria-pressed="false">On</button>
+            <span class="gfx-sep" aria-hidden="true">/</span>
+            <button type="button" class="gfx-btn is-active" id="sound-off-btn" data-sound="off" aria-pressed="true">Off</button>
+          </span>
+        </div>
+
         <div class="top-menu-row top-menu-row--col">
           <a href="#" class="top-menu-link" id="menu-rate-link">Rate our project</a>
           <div class="rate-inline" id="rate-inline" aria-hidden="true">
@@ -201,6 +210,14 @@
       <span class="rail-progress-track">
         <span class="rail-progress-fill" id="rail-progress-fill"></span>
       </span>
+    </div>
+    <!-- Fullscreen In-App Embedded Simulation Viewer (local bundled HTML, zero redirects) -->
+    <div class="sim-embed-overlay" id="sim-embed-overlay" role="dialog" aria-modal="true" aria-label="Simulation Viewer" aria-hidden="true">
+      <div class="sim-embed-bar">
+        <button type="button" class="sim-embed-back" id="sim-embed-close" aria-label="Back to Classroom">← Classroom</button>
+        <span class="sim-embed-title" id="sim-embed-title"></span>
+      </div>
+      <div class="sim-embed-frame-host" id="sim-embed-frame-host"></div>
     </div>
   </main>
 

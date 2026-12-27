@@ -1,10 +1,21 @@
-# SimVerse Complete Offline PWA + Mobile 60fps + GSAP Scroll Pack (v6)
+# SimVerse — Ambient Audio Switch + Clean Local Sim Config
 
-Extract directly into your `simverse` repo root (overwrite existing files) and run `npm run build` / deploy.
+Drop these 4 files into your repository root (preserving paths) and rebuild (`npm run build`).
 
-## Why v5 Showed a Plain White Page Offline (and How v6 Fixes It 100%)
-1. **Fixed `Response.clone()` async bug in `public/sw.js`**: v5 called `response.clone()` after `await caches.open()`, by which time the browser had already consumed the response body—so Vite's JS/CSS bundles were never saved to cache (leaving only cached HTML text on a white page). v6 clones responses synchronously before returning them and wraps `cache.put()` in `event.waitUntil(...)`.
-2. **Automatic Build-Time Precache Manifest (`vite.config.js`)**: Every `npm run build` now automatically injects all 32 exact built files—including the exact hashed `./assets/index-<hash>.js` and `./assets/index-<hash>.css`, local `./vendor/gsap.min.js`, all 15 `.glb` models, Draco WASM/JS, both sky `.webp`s, fonts, and icons—straight into `dist/sw.js` with a fresh build cache version.
-3. **Local Bundled GSAP (`public/vendor/gsap.min.js`)**: Eliminates CDN dependency for GSAP completely.
-4. **Google Fonts `.woff2` Offline Caching (`src/main.js`, `public/sw.js`)**: Parses and caches all 5 Google Fonts (`Caveat`, `Cinzel`, `Inter`, `JetBrains Mono`, `Patrick Hand`) `.woff2` files on first visit.
-5. **Relative PWA Scope (`public/manifest.webmanifest`)**: Uses `./` paths matching `vite.config.js` `base: './'` and `ignoreSearch: true` cache matching so installed PWA launches always hit the cached app shell.
+## What Changed
+
+1. **Removed all external simulation URLs (`src/config/sims.js`)**
+   - Cleared the 3 Vercel links (`polygon-forces`, `friction`, `restitution`) so all 9 stations are cleanly set to `status: 'upcoming'`, `launchMode: 'embed'`, `url: null`.
+   - Ready for single-directory local embedding (`./sims/<id>/index.html`).
+
+2. **Upgraded Classroom Soundscape (`src/core/AmbientAudio.js`)**
+   - Two independent 8-second stereo decorrelated pink-noise loops with 0.35s equal-power cosine crossfades at the seam (zero loop clicks, zero comb filtering).
+   - Warm sunlit classroom room tone (`165 Hz` LPF) + directional left-window breeze (`-0.42` pan, dual-stage bandpass + softener) synced to gust strength.
+   - Subtle afternoon harmonic air (`C3 + G3` through `280 Hz` LPF, slow `0.08 Hz` breathing LFO).
+   - Realistic front-right (`+0.24` pan) wooden wall-clock tick-tock (damped noise impulse + wooden body resonance, replacing the old triangle-wave beep).
+   - Master `2600 Hz` warmth rolloff for phone speakers, click-free `0.75s` fade-in / `0.45s` fade-out, proper mobile `AudioContext.resume()`, and 0% CPU when Off.
+
+3. **Added Sound Toggle in Frosted Glass Menu (`index.html`, `src/main.js`)**
+   - Added a `Sound: On / Off` segmented toggle right under `Graphics` inside `.top-menu` (`#sound-on-btn`, `#sound-off-btn`).
+   - Wired `.gfx-btn[data-sound]` to `ambientAudio.setEnabled(...)` with active state and `aria-pressed` sync.
+   - Left "Rate our project" and all other UI/graphics settings untouched.

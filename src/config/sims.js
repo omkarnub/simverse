@@ -1,6 +1,7 @@
 /**
  * Engineering Mechanics 9-Experiment Registry (mapped 1-to-1 to the 3x3 sunlit classroom tables).
  * Matches the official List of Practicals (excluding Centroid of Plane Lamina).
+ * External repo URLs removed — ready to embed all 9 simulations locally in one directory (e.g., './sims/<id>/index.html').
  */
 export const SIMS = [
   {
@@ -13,9 +14,9 @@ export const SIMS = [
     fullName: "To verify the Lami's Theorem using Lami's theorem apparatus",
     caption: 'Balance three concurrent coplanar forces and verify sine-angle proportionality.',
     formula: 'P / sin α = Q / sin β = R / sin γ',
-    status: 'upcoming',
+    status: 'live',
     launchMode: 'embed',
-    url: null,
+    url: './sims/lami-theorem.html',
     deskRow: 0,
     deskCol: 0,
     apparatus: 'slot',
@@ -33,7 +34,7 @@ export const SIMS = [
     formula: 'ΣF = 0',
     status: 'live',
     launchMode: 'embed',
-    url: 'https://law-of-polygon-forces.vercel.app',
+    url: './sims/polygon-forces.html',
     deskRow: 0,
     deskCol: 1,
     apparatus: 'polygon',
@@ -49,9 +50,9 @@ export const SIMS = [
     fullName: 'To verify the Law of moments using Bell Crank lever apparatus',
     caption: 'Test clockwise and anticlockwise moments across a pivoted right-angle lever.',
     formula: 'ΣM = 0',
-    status: 'upcoming',
+    status: 'live',
     launchMode: 'embed',
-    url: null,
+    url: './sims/bell-crank-lever.html',
     deskRow: 0,
     deskCol: 2,
     apparatus: 'slot',
@@ -67,9 +68,9 @@ export const SIMS = [
     fullName: 'Determination of support reactions of a Simply Supported Beam',
     caption: 'Place point loads along the span and measure end-support reactions directly.',
     formula: 'R_A + R_B = ΣW',
-    status: 'upcoming',
+    status: 'live',
     launchMode: 'embed',
-    url: null,
+    url: './sims/simply-supported-beam.html',
     deskRow: 1,
     deskCol: 0,
     apparatus: 'slot',
@@ -87,7 +88,7 @@ export const SIMS = [
     formula: 'μ = tan(θ)',
     status: 'live',
     launchMode: 'embed',
-    url: 'https://frictions.vercel.app',
+    url: './sims/friction.html',
     deskRow: 1,
     deskCol: 1,
     apparatus: 'friction',
@@ -123,7 +124,7 @@ export const SIMS = [
     formula: 'e = √(h₁ / h₀)',
     status: 'live',
     launchMode: 'embed',
-    url: 'https://restitution-sim.vercel.app',
+    url: './sims/restitution.html',
     deskRow: 2,
     deskCol: 0,
     apparatus: 'restitution',

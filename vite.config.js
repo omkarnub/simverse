@@ -17,6 +17,7 @@ function simverseOfflinePrecachePlugin() {
     'draco/',
     'textures/',
     'models/',
+    'sims/',
   ];
   const CORE_ROOT_FILES = new Set([
     'index.html',

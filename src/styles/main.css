@@ -1233,6 +1233,103 @@ body.is-locked {
   }
 }
 
+/* ==========================================================================
+   FULLSCREEN LOCAL SIMULATION EMBED OVERLAY (zero redirects, frees WebGL on close)
+   ========================================================================== */
+.sim-embed-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1050;
+  display: flex;
+  flex-direction: column;
+  background: #0d0e11;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: scale(1.035);
+  transition:
+    opacity 0.4s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.46s cubic-bezier(0.22, 1, 0.36, 1),
+    visibility 0.4s;
+  will-change: opacity, transform;
+}
+
+.sim-embed-overlay.is-open {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: scale(1);
+}
+
+.sim-embed-bar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: calc(10px + env(safe-area-inset-top, 0px)) calc(18px + env(safe-area-inset-right, 0px)) 10px calc(18px + env(safe-area-inset-left, 0px));
+  background: rgba(14, 15, 18, 0.96);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.sim-embed-back {
+  background: none;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 6px;
+  color: #f4f1ea;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  padding: 6px 12px;
+  cursor: pointer;
+  transition: background-color 0.16s ease, border-color 0.16s ease;
+}
+
+.sim-embed-back:hover {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(255, 255, 255, 0.42);
+}
+
+.sim-embed-title {
+  color: rgba(244, 241, 234, 0.86);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sim-embed-frame-host {
+  position: relative;
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 0;
+  background: #0d0e11;
+}
+
+.sim-embed-frame-host iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: #0d0e11;
+  opacity: 0;
+  transition: opacity 0.32s ease;
+}
+
+.sim-embed-frame-host iframe.is-ready {
+  opacity: 1;
+}
+
+.station-link.is-disabled {
+  opacity: 0.48;
+  pointer-events: none;
+}
+
 /* ============================================================================
    Mobile Compositor & Touch-Scroll Optimization (zero visual quality loss)
    Eliminates per-frame WebGL framebuffer readbacks from live backdrop-filter

@@ -251,6 +251,23 @@ async function bootstrap() {
   const navIndexLink = document.getElementById('nav-index-link');
   const menuTrigger = document.getElementById('menu-trigger');
   const topMenu = document.getElementById('top-menu');
+  const soundButtons = Array.from(document.querySelectorAll('.gfx-btn[data-sound]'));
+  const syncSoundUI = (enabled) => {
+    soundButtons.forEach((btn) => {
+      const isActive = (btn.dataset.sound === 'on') === Boolean(enabled);
+      btn.classList.toggle('is-active', isActive);
+      btn.setAttribute('aria-pressed', String(isActive));
+    });
+  };
+  syncSoundUI(false);
+  soundButtons.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const next = btn.dataset.sound === 'on';
+      const active = ambientAudio.setEnabled(next);
+      syncSoundUI(active);
+    });
+  });
+
   const menuRateLink = document.getElementById('menu-rate-link');
   const rateInline = document.getElementById('rate-inline');
   const rateStars = Array.from(document.querySelectorAll('.rate-star[data-star]'));
@@ -530,10 +547,12 @@ async function bootstrap() {
     return `${num} / ${tot} · TABLE ${tableNum}`;
   };
 
+  let stationSettledAt = 0;
   const updateStationBarUI = (sim) => {
     if (!sim) {
       if (displayedStationId !== null) {
         displayedStationId = null;
+        stationSettledAt = 0;
         stationBar?.classList.remove('is-visible');
         stationBar?.setAttribute('aria-hidden', 'true');
       }
@@ -542,13 +561,22 @@ async function bootstrap() {
 
     if (displayedStationId !== sim.id) {
       displayedStationId = sim.id;
+      stationSettledAt = performance.now();
       if (stationKicker) stationKicker.textContent = `${sim.tableLabel} · ${sim.co} · ${sim.unit}`;
       if (stationTitle) stationTitle.textContent = sim.title;
       if (stationCaption) stationCaption.textContent = sim.caption || '';
       if (stationFormula) stationFormula.textContent = sim.formula;
       if (stationLaunchBtn) {
         stationLaunchBtn.dataset.simId = sim.id;
-        stationLaunchBtn.textContent = 'Try now ↗';
+        if (sim.url) {
+          stationLaunchBtn.textContent = 'Open Lab';
+          stationLaunchBtn.classList.remove('is-disabled');
+          stationLaunchBtn.setAttribute('aria-disabled', 'false');
+        } else {
+          stationLaunchBtn.textContent = 'Coming soon';
+          stationLaunchBtn.classList.add('is-disabled');
+          stationLaunchBtn.setAttribute('aria-disabled', 'true');
+        }
       }
       stationBar?.classList.add('is-visible');
       stationBar?.setAttribute('aria-hidden', 'false');
@@ -582,6 +610,11 @@ async function bootstrap() {
     const code = e.code;
 
     if (code === 'Escape') {
+      if (isSimEmbedOpen) {
+        e.preventDefault();
+        closeSimEmbed();
+        return true;
+      }
       if (creditsOverlay?.classList.contains('is-open')) {
         e.preventDefault();
         setCreditsOpen(false);
@@ -699,12 +732,118 @@ async function bootstrap() {
       }
     }
 
+    // Shortcut: Enter or 'O' opens the active table's simulation when settled on a live station
+    if (
+      (code === 'Enter' || code === 'KeyO') &&
+      displayedStationId &&
+      !cameraController.isAnimating &&
+      !cameraController.isViewingNoticeBoard &&
+      !isSimEmbedOpen
+    ) {
+      const activeSim = SIMS.find((s) => s.id === displayedStationId);
+      if (activeSim?.url) {
+        e.preventDefault();
+        openSimEmbed(activeSim);
+        return true;
+      }
+    }
+
     return false;
   };
 
-  // Try now link kept empty for now — ready for embedded simulator mount in next phase
+  // Fullscreen in-app embedded simulation viewer with synchronized 3D camera dolly-dive & pull-out
+  const simEmbedOverlay = document.getElementById('sim-embed-overlay');
+  const simEmbedClose = document.getElementById('sim-embed-close');
+  const simEmbedTitle = document.getElementById('sim-embed-title');
+  const simEmbedHost = document.getElementById('sim-embed-frame-host');
+  let isSimEmbedOpen = false;
+  let isSimTransitioning = false;
+  let activeEmbedIframe = null;
+  let embedRevealTimer = null;
+  let embedCloseTimer = null;
+
+  const openSimEmbed = (sim) => {
+    if (!sim?.url || !simEmbedOverlay || !simEmbedHost || isSimEmbedOpen || isSimTransitioning) return;
+    window.clearTimeout(embedRevealTimer);
+    window.clearTimeout(embedCloseTimer);
+    setMenuOpen(false);
+    setCreditsOpen(false);
+    isSimTransitioning = true;
+    cameraController.setRailLocked(true);
+
+    // Prepare iframe immediately so it loads concurrently with the camera dive
+    if (simEmbedTitle) simEmbedTitle.textContent = `${sim.tableLabel} · ${sim.title}`;
+    simEmbedHost.innerHTML = '';
+    const iframe = document.createElement('iframe');
+    iframe.src = sim.url;
+    iframe.title = sim.title;
+    iframe.setAttribute('allow', 'fullscreen; accelerometer; gyroscope');
+    iframe.addEventListener('load', () => {
+      if (iframe === activeEmbedIframe) iframe.classList.add('is-ready');
+    });
+    simEmbedHost.appendChild(iframe);
+    activeEmbedIframe = iframe;
+
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const stop = TABLE_TOUR_STOPS.find((s) => s.sim.id === sim.id);
+
+    const revealOverlay = () => {
+      void simEmbedOverlay.offsetWidth;
+      simEmbedOverlay.classList.add('is-open');
+      simEmbedOverlay.setAttribute('aria-hidden', 'false');
+      simEmbedClose?.focus({ preventScroll: true });
+    };
+
+    if (reduceMotion || !stop) {
+      revealOverlay();
+      isSimEmbedOpen = true;
+      isSimTransitioning = false;
+      return;
+    }
+
+    // 1. Dolly camera smoothly straight into the physical 3D apparatus
+    cameraController.flyToDivePose(stop.target, 0.54, () => {
+      isSimEmbedOpen = true;
+      isSimTransitioning = false;
+    });
+
+    // 2. Halfway through the dive, cross-dissolve seamlessly into the live lab
+    embedRevealTimer = window.setTimeout(revealOverlay, 240);
+  };
+
+  const closeSimEmbed = () => {
+    if (!isSimEmbedOpen && !isSimTransitioning) return;
+    window.clearTimeout(embedRevealTimer);
+    window.clearTimeout(embedCloseTimer);
+
+    // Immediately resume classroom WebGL render loop & pull camera smoothly back out
+    isSimEmbedOpen = false;
+    isSimTransitioning = false;
+    simEmbedOverlay?.classList.remove('is-open');
+    simEmbedOverlay?.setAttribute('aria-hidden', 'true');
+    cameraController.returnFromDive(0.58, () => {
+      cameraController.setRailLocked(false);
+    });
+
+    // Destroy iframe after close dissolve finishes so 100% of WebGL memory is freed smoothly
+    const closingFrame = activeEmbedIframe;
+    activeEmbedIframe = null;
+    embedCloseTimer = window.setTimeout(() => {
+      if (closingFrame) {
+        closingFrame.src = 'about:blank';
+        closingFrame.remove();
+      }
+      if (!isSimEmbedOpen && simEmbedHost) simEmbedHost.innerHTML = '';
+    }, 430);
+  };
+
+  simEmbedClose?.addEventListener('click', closeSimEmbed);
+
   stationLaunchBtn?.addEventListener('click', (e) => {
     e.preventDefault();
+    const simId = stationLaunchBtn.dataset.simId;
+    const sim = SIMS.find((s) => s.id === simId);
+    if (sim?.url) openSimEmbed(sim);
   });
 
   stationBackBtn?.addEventListener('click', (e) => {
@@ -887,6 +1026,7 @@ async function bootstrap() {
     engine.updateOptics(focusDist, dt, elapsed, focusBlurTarget, focusCenterUv);
     ambientAudio.setGustStrength(windowsAndSky?.getGustStrength?.() ?? 0.15);
 
+    if (isSimEmbedOpen) return;
     engine.render();
   }
 
@@ -904,14 +1044,19 @@ async function bootstrap() {
   ];
 
   let pointerDownPos = { x: 0, y: 0 };
+  let pointerDownAt = 0;
   canvas.addEventListener('pointerdown', (e) => {
     pointerDownPos = { x: e.clientX, y: e.clientY };
+    pointerDownAt = performance.now();
   });
 
   canvas.addEventListener('pointerup', (e) => {
     const dx = e.clientX - pointerDownPos.x;
     const dy = e.clientY - pointerDownPos.y;
+    const tapMs = performance.now() - pointerDownAt;
+    // Strict mistap filter (tight drag radius + crisp short tap duration on touch screens)
     if (Math.hypot(dx, dy) > 6) return;
+    if (e.pointerType === 'touch' && tapMs > 320) return;
 
     pointerNdc.x = (e.clientX / window.innerWidth) * 2 - 1;
     pointerNdc.y = -(e.clientY / window.innerHeight) * 2 + 1;
@@ -945,10 +1090,23 @@ async function bootstrap() {
       return;
     }
 
-    // 3. Click any classroom table -> calm flight to that table on the unified rail
+    // 3. Click any physical 3D apparatus:
+    //    - If not focused on it yet -> fly smoothly to that table
+    //    - If already settled on that live table (>= 450ms on touch) -> launch simulation smoothly!
     const simId = hitObj.userData?.simId;
     if (simId) {
-      flyToExperimentById(simId);
+      const clickedSim = SIMS.find((s) => s.id === simId);
+      const isAlreadyFocused =
+        displayedStationId === simId &&
+        !cameraController.isAnimating &&
+        !cameraController.isViewingNoticeBoard;
+      const settledLongEnough = e.pointerType !== 'touch' || (performance.now() - stationSettledAt >= 450);
+
+      if (isAlreadyFocused && clickedSim?.url && settledLongEnough) {
+        openSimEmbed(clickedSim);
+      } else if (!isAlreadyFocused) {
+        flyToExperimentById(simId);
+      }
     }
   });
 
@@ -996,7 +1154,14 @@ async function bootstrap() {
       canvas.style.cursor = hoveredId ? 'pointer' : 'default';
       if (hoveredId) {
         const hoveredSim = SIMS.find((s) => s.id === hoveredId);
-        canvas.title = hoveredSim ? `${hoveredSim.tableLabel}: ${hoveredSim.title}` : '';
+        if (hoveredSim) {
+          canvas.title =
+            displayedStationId === hoveredId && hoveredSim.url
+              ? `Click apparatus to open ${hoveredSim.title} (or press Enter / O)`
+              : `${hoveredSim.tableLabel}: ${hoveredSim.title}`;
+        } else {
+          canvas.title = '';
+        }
       } else {
         canvas.title = '';
       }
