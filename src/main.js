@@ -371,6 +371,7 @@ async function bootstrap() {
   const menuBars = menuTrigger ? Array.from(menuTrigger.querySelectorAll('span')) : [];
   let menuOpen = false;
   let menuTl = null;
+  const lightButtons = Array.from(document.querySelectorAll('.gfx-btn[data-light]'));
   let menuHideUntil = 0;
   // Same breakpoint as the CSS that makes the drawer full width.
   const fullWidthMenu = window.matchMedia('(max-width: 1024px)');
@@ -389,6 +390,13 @@ async function bootstrap() {
     const next = Boolean(open);
     if (next === menuOpen) return;
     menuOpen = next;
+    if (menuOpen) {
+      lightButtons.forEach((btn) => {
+        const active = btn.dataset.light === currentLightingId;
+        btn.classList.toggle('is-active', active);
+        btn.setAttribute('aria-pressed', String(active));
+      });
+    }
     // Keep the 3D scene paused until the close slide (260ms) has finished.
     if (!menuOpen) menuHideUntil = performance.now() + 280;
     topNavEl?.classList.toggle('is-menu-open', menuOpen);
@@ -507,6 +515,27 @@ async function bootstrap() {
         localStorage.setItem('simverse_rating_v1', String(savedRating));
       } catch {}
       paintStars(savedRating);
+    });
+  });
+
+  document.getElementById('menu-experiments-link')?.addEventListener('click', (e) => {
+    e.preventDefault();
+    setMenuOpen(false);
+    setCreditsOpen(false);
+    cameraController.flyToRailStop(REGISTER_HOLD_CENTER_T, 1.85);
+  });
+
+  document.getElementById('menu-ai-link')?.addEventListener('click', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setMenuOpen(false);
+    setCreditsOpen(false);
+    simverseAI.open();
+  });
+
+  lightButtons.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (btn.dataset.light !== currentLightingId) toggleLighting();
     });
   });
 

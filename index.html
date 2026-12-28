@@ -93,8 +93,18 @@
       <div class="sm-panel-inner">
         <ul class="sm-panel-list" data-numbering="true">
           <li class="sm-panel-itemWrap">
+            <a href="#" class="sm-panel-item top-menu-link" id="menu-experiments-link">
+              <span class="sm-panel-itemLabel">Experiments</span>
+            </a>
+          </li>
+          <li class="sm-panel-itemWrap">
             <a href="#" class="sm-panel-item top-menu-link" id="menu-quiz-link">
               <span class="sm-panel-itemLabel">Viva &amp; Quiz</span>
+            </a>
+          </li>
+          <li class="sm-panel-itemWrap">
+            <a href="#" class="sm-panel-item top-menu-link" id="menu-ai-link">
+              <span class="sm-panel-itemLabel">Ask AI</span>
             </a>
           </li>
           <li class="sm-panel-itemWrap">
@@ -102,9 +112,18 @@
               <span class="sm-panel-itemLabel">Contributors</span>
             </a>
           </li>
-          <li class="sm-panel-itemWrap">
-            <a href="#" class="sm-panel-item top-menu-link" id="menu-rate-link">
-              <span class="sm-panel-itemLabel">Rate project</span>
+          <li class="sm-panel-itemWrap" id="menu-install-row">
+            <a href="#" class="sm-panel-item top-menu-link" id="menu-install-link">
+              <span class="sm-panel-itemLabel">Install app</span>
+            </a>
+            <span class="install-hint" id="menu-install-hint" aria-live="polite" aria-hidden="true"></span>
+          </li>
+        </ul>
+
+        <div class="sm-footer-controls">
+          <div class="sm-rate">
+            <a href="#" class="sm-rate-link" id="menu-rate-link">
+              Rate project
             </a>
             <div class="rate-inline" id="rate-inline" aria-hidden="true">
               <div class="rate-stars" id="rate-stars" role="radiogroup" aria-label="Rate SimVerse from 1 to 5 stars">
@@ -116,16 +135,7 @@
               </div>
               <span class="rate-status" id="rate-status"></span>
             </div>
-          </li>
-          <li class="sm-panel-itemWrap" id="menu-install-row">
-            <a href="#" class="sm-panel-item top-menu-link" id="menu-install-link">
-              <span class="sm-panel-itemLabel">Install app</span>
-            </a>
-            <span class="install-hint" id="menu-install-hint" aria-live="polite" aria-hidden="true"></span>
-          </li>
-        </ul>
-
-        <div class="sm-footer-controls">
+          </div>
           <div class="top-menu-row">
             <span class="top-menu-label">Graphics</span>
             <span class="top-menu-gfx" role="group" aria-label="Graphics quality">
@@ -134,6 +144,15 @@
               <button type="button" class="gfx-btn" data-quality="standard">Standard</button>
               <span class="gfx-sep" aria-hidden="true">/</span>
               <button type="button" class="gfx-btn" data-quality="high">High</button>
+            </span>
+          </div>
+
+          <div class="top-menu-row">
+            <span class="top-menu-label">Lighting</span>
+            <span class="top-menu-gfx" role="group" aria-label="Classroom lighting">
+              <button type="button" class="gfx-btn" data-light="golden">Golden</button>
+              <span class="gfx-sep" aria-hidden="true">/</span>
+              <button type="button" class="gfx-btn" data-light="morning">Morning</button>
             </span>
           </div>
 
