@@ -1427,12 +1427,12 @@
           <div class="sec-title">Angles Between Forces (in θ°)</div>
           <div class="param-stack">
             <div class="inline-slider" id="s-a" role="slider" tabindex="0"
-                 aria-label="α (between Q &amp; R)" data-key="alpha" data-min="40" data-max="220" data-step="1" data-unit="°">
+                 aria-label="α (between Q &amp; R)" data-key="alpha" data-min="92" data-max="175" data-step="0.5" data-unit="°">
               <div class="inline-slider-fill"></div>
               <div class="inline-slider-ticks" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
               <div class="inline-slider-meta">
                 <span class="inline-slider-label">α (between Q &amp; R)</span>
-                <span class="inline-slider-val" id="v-a">120°</span>
+                <span class="inline-slider-val" id="v-a">120.0°</span>
               </div>
               <div class="inline-slider-thumb" aria-hidden="true">
                 <span class="thumb-dot thumb-dot-top"></span>
@@ -1441,12 +1441,12 @@
               </div>
             </div>
             <div class="inline-slider" id="s-b" role="slider" tabindex="0"
-                 aria-label="β (between P &amp; R)" data-key="beta" data-min="40" data-max="220" data-step="1" data-unit="°">
+                 aria-label="β (between P &amp; R)" data-key="beta" data-min="10" data-max="176" data-step="0.5" data-unit="°">
               <div class="inline-slider-fill"></div>
               <div class="inline-slider-ticks" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
               <div class="inline-slider-meta">
                 <span class="inline-slider-label">β (between P &amp; R)</span>
-                <span class="inline-slider-val" id="v-b">120°</span>
+                <span class="inline-slider-val" id="v-b">120.0°</span>
               </div>
               <div class="inline-slider-thumb" aria-hidden="true">
                 <span class="thumb-dot thumb-dot-top"></span>
@@ -1455,12 +1455,12 @@
               </div>
             </div>
             <div class="inline-slider" id="s-g" role="slider" tabindex="0"
-                 aria-label="γ (between P &amp; Q)" data-key="gamma" data-min="40" data-max="220" data-step="1" data-unit="°">
+                 aria-label="γ (between P &amp; Q)" data-key="gamma" data-min="92" data-max="175" data-step="0.5" data-unit="°">
               <div class="inline-slider-fill"></div>
               <div class="inline-slider-ticks" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
               <div class="inline-slider-meta">
                 <span class="inline-slider-label">γ (between P &amp; Q)</span>
-                <span class="inline-slider-val" id="v-g">120°</span>
+                <span class="inline-slider-val" id="v-g">120.0°</span>
               </div>
               <div class="inline-slider-thumb" aria-hidden="true">
                 <span class="thumb-dot thumb-dot-top"></span>
@@ -1468,9 +1468,10 @@
                 <span class="thumb-dot thumb-dot-bot"></span>
               </div>
             </div>
+            <p class="slider-hint" id="mode-hint" style="margin:2px 0 0;">Changing weights P, Q, R moves the knot and updates angles live. Slide an angle to hold the ring manually.</p>
             <button class="btn btn-full" id="btn-auto-eq" type="button" style="margin-top:4px;">
               <span class="origin-fill" aria-hidden="true"></span>
-              <span class="btn-label">Auto-Balance to Exact Lami Equilibrium</span>
+              <span class="btn-label">Release Knot &amp; Auto-Balance</span>
             </button>
           </div>
         </div>
@@ -1668,6 +1669,205 @@
   <script>
     const REDUCE_MOTION = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+    /* =================================================================
+       FIXED-PULLEY PHYSICAL APPARATUS GEOMETRY (NEVER MOVES OR RESIZES)
+       ================================================================= */
+    const BASE_Y = -2.95;
+    const BASE_H = 0.22;
+    const BASE_TOP = BASE_Y + BASE_H / 2;   // -2.84
+    const BASE_W = 8.9;
+    const BASE_D = 1.75;
+
+    const PULLEY_X = 2.55;                  // Left (-2.55) & Right (+2.55) fixed pulley axle centers
+    const STAND_X = 3.74;                   // Outer bolted steel stand pillars (clear of hanging pans)
+    const PULLEY_Y = 2.35;                  // Fixed pulley axle height
+    const PULLEY_OUTER_R = 0.42;            // Pulley flange radius
+    const GROOVE_R = 0.34;                  // String wraps around groove radius
+    const PULLEY_Z = 0.24;                  // Shared plane for groove, string, knot & hangers
+    const ROD_Z = -0.02;                    // Bolted steel stand column plane
+
+    const HANG_X_P = -PULLEY_X - GROOVE_R;  // -2.89 (outer left drop-off)
+    const HANG_X_R =  PULLEY_X + GROOVE_R;  // +2.89 (outer right drop-off)
+
+    const HANGER_H = 0.88;                  // Pan bottom to top hook distance
+    const MIN_PAN_Y = BASE_TOP + 0.02;      // -2.82 (wooden board stop)
+    const MAX_HOOK_Y = PULLEY_Y - PULLEY_OUTER_R - 0.12; // +1.81 (pulley bottom clearance)
+    const KNOT_MIN_X = -PULLEY_X + GROOVE_R + 0.28;      // -1.93
+    const KNOT_MAX_X =  PULLEY_X - GROOVE_R - 0.28;      // +1.93
+    const KNOT_MIN_Y = -1.05;
+    const KNOT_MAX_Y = PULLEY_Y + GROOVE_R - 0.18;       // +2.51 (below pulley top tangent plane)
+    const DEFAULT_KNOT = { x: 0, y: 1.27 };              // Exact tangent 120°/120°/120° height
+
+    const deg2rad = d => (d * Math.PI) / 180;
+    const rad2deg = r => (r * 180) / Math.PI;
+    const lerp = (a, b, t) => a + (b - a) * t;
+    const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+    // Exact outer-top circle tangent geometry from knot (kx, ky) to fixed pulleys
+    function getTangentGeometry(kx, ky) {
+      // Left pulley (-PULLEY_X, PULLEY_Y) — string wraps CCW over top to left edge (angle π)
+      const dxL = -PULLEY_X - kx;
+      const dyL = PULLEY_Y - ky;
+      const dL = Math.max(Math.hypot(dxL, dyL), GROOVE_R + 0.02);
+      const thetaL = Math.atan2(dyL, dxL);
+      const phiL = Math.asin(Math.min(0.999, GROOVE_R / dL));
+      let dirL = thetaL - phiL;
+      while (dirL < 0) dirL += Math.PI * 2;
+      const uPx = Math.cos(dirL);
+      const uPy = Math.sin(dirL);
+      const nL = dirL - Math.PI / 2;
+      const tLx = -PULLEY_X + GROOVE_R * Math.cos(nL);
+      const tLy = PULLEY_Y + GROOVE_R * Math.sin(nL);
+      const sL = Math.sqrt(Math.max(0, dL * dL - GROOVE_R * GROOVE_R));
+      const arcL = GROOVE_R * Math.max(0, Math.PI - nL);
+      const pathL = sL + arcL;
+
+      // Right pulley (+PULLEY_X, PULLEY_Y) — string wraps CW over top to right edge (angle 0)
+      const dxR = PULLEY_X - kx;
+      const dyR = PULLEY_Y - ky;
+      const dR = Math.max(Math.hypot(dxR, dyR), GROOVE_R + 0.02);
+      const thetaR = Math.atan2(dyR, dxR);
+      const phiR = Math.asin(Math.min(0.999, GROOVE_R / dR));
+      let dirR = thetaR + phiR;
+      while (dirR > Math.PI) dirR -= Math.PI * 2;
+      while (dirR < -Math.PI) dirR += Math.PI * 2;
+      const uRx = Math.cos(dirR);
+      const uRy = Math.sin(dirR);
+      const nR = dirR + Math.PI / 2;
+      const tRx = PULLEY_X + GROOVE_R * Math.cos(nR);
+      const tRy = PULLEY_Y + GROOVE_R * Math.sin(nR);
+      const sR = Math.sqrt(Math.max(0, dR * dR - GROOVE_R * GROOVE_R));
+      const arcR = GROOVE_R * Math.max(0, nR);
+      const pathR = sR + arcR;
+
+      // Exact physical angles between the three taut strings (sum ≡ 360.0°)
+      const dirLDeg = rad2deg(dirL);
+      const dirRDeg = rad2deg(dirR);
+      const gamma = 270 - dirLDeg;
+      const alpha = dirRDeg + 90;
+      const beta = dirLDeg - dirRDeg;
+
+      return {
+        uPx, uPy, tLx, tLy, nL, sL, arcL, pathL, dirL, dirLDeg,
+        uRx, uRy, tRx, tRy, nR, sR, arcR, pathR, dirR, dirRDeg,
+        alpha, beta, gamma
+      };
+    }
+
+    // Calibrate inextensible string lengths at default symmetric equilibrium
+    const GEO0 = getTangentGeometry(DEFAULT_KNOT.x, DEFAULT_KNOT.y);
+    const DEFAULT_HOOK_Y_SIDE = 0.22;                          // panY = -0.66 (matches Q pan height)
+    const STRING_LEN_P = GEO0.pathL + (PULLEY_Y - DEFAULT_HOOK_Y_SIDE);
+    const STRING_LEN_R = GEO0.pathR + (PULLEY_Y - DEFAULT_HOOK_Y_SIDE);
+    const STRING_LEN_Q = 1.05;                                 // knot-to-hook fixed drop length
+
+    // Physical string-path bounds induced by wooden base & pulley rim stops
+    const MIN_HOOK_Y = MIN_PAN_Y + HANGER_H;                   // -1.94
+    const MIN_PATH_SIDE = STRING_LEN_P - (PULLEY_Y - MIN_HOOK_Y); // pan touches base stop
+    const MAX_PATH_SIDE = STRING_LEN_P - (PULLEY_Y - MAX_HOOK_Y); // hook nears pulley wheel
+    const MIN_KNOT_Y_Q = MIN_HOOK_Y + STRING_LEN_Q;            // -0.89 (Q pan touches base stop)
+
+    function computeWeightPositions(kx, ky, g) {
+      const geo = g || getTangentGeometry(kx, ky);
+      const rawHookYP = PULLEY_Y - (STRING_LEN_P - geo.pathL);
+      const rawHookYR = PULLEY_Y - (STRING_LEN_R - geo.pathR);
+      const rawHookYQ = ky - STRING_LEN_Q;
+
+      const hookYP = clamp(rawHookYP, MIN_HOOK_Y, MAX_HOOK_Y);
+      const hookYR = clamp(rawHookYR, MIN_HOOK_Y, MAX_HOOK_Y);
+      const hookYQ = clamp(rawHookYQ, MIN_HOOK_Y, KNOT_MAX_Y - 0.15);
+
+      return {
+        hookYP, panYP: hookYP - HANGER_H,
+        hookYR, panYR: hookYR - HANGER_H,
+        hookYQ, panYQ: hookYQ - HANGER_H,
+        pAtBase: rawHookYP <= MIN_HOOK_Y + 0.015,
+        rAtBase: rawHookYR <= MIN_HOOK_Y + 0.015,
+        qAtBase: rawHookYQ <= MIN_HOOK_Y + 0.015,
+        pAtTop:  rawHookYP >= MAX_HOOK_Y - 0.015,
+        rAtTop:  rawHookYR >= MAX_HOOK_Y - 0.015,
+        rotL: -(geo.pathL - GEO0.pathL) / GROOVE_R,
+        rotR:  (geo.pathR - GEO0.pathR) / GROOVE_R,
+      };
+    }
+
+    // Exact tangent-ray intersection for manual angle sliders on the fixed pulleys
+    function solveKnotForAngles(alphaDeg, gammaDeg) {
+      const dirL = deg2rad(clamp(270 - gammaDeg, 92, 178));
+      const dirR = deg2rad(clamp(alphaDeg - 90, 2, 88));
+      const nL = dirL - Math.PI / 2;
+      const nR = dirR + Math.PI / 2;
+      const tLx = -PULLEY_X + GROOVE_R * Math.cos(nL);
+      const tLy =  PULLEY_Y + GROOVE_R * Math.sin(nL);
+      const tRx =  PULLEY_X + GROOVE_R * Math.cos(nR);
+      const tRy =  PULLEY_Y + GROOVE_R * Math.sin(nR);
+      const uPx = Math.cos(dirL), uPy = Math.sin(dirL);
+      const uRx = Math.cos(dirR), uRy = Math.sin(dirR);
+      const det = uPx * uRy - uPy * uRx;
+      if (Math.abs(det) < 1e-4) return constrainKnot(DEFAULT_KNOT.x, DEFAULT_KNOT.y);
+      const dx = tLx - tRx, dy = tLy - tRy;
+      const s = (dx * uRy - dy * uRx) / det;
+      return constrainKnot(tLx - uPx * s, tLy - uPy * s);
+    }
+
+    function constrainKnot(kx, ky) {
+      let x = clamp(kx, KNOT_MIN_X, KNOT_MAX_X);
+      let y = clamp(ky, Math.max(KNOT_MIN_Y, MIN_KNOT_Y_Q), KNOT_MAX_Y);
+      let hitLimit = false;
+      if (ky < MIN_KNOT_Y_Q - 1e-3 || ky > KNOT_MAX_Y + 1e-3 || kx < KNOT_MIN_X - 1e-3 || kx > KNOT_MAX_X + 1e-3) {
+        hitLimit = true;
+      }
+
+      // Enforce inextensible side-string stops (pan touching wooden base or nearing pulley wheel)
+      for (let pass = 0; pass < 3; pass++) {
+        const g = getTangentGeometry(x, y);
+        if (g.pathL < MIN_PATH_SIDE) {
+          const push = MIN_PATH_SIDE - g.pathL;
+          x -= g.uPx * push;
+          y -= g.uPy * push;
+          hitLimit = true;
+        } else if (g.pathL > MAX_PATH_SIDE) {
+          const pull = g.pathL - MAX_PATH_SIDE;
+          x += g.uPx * pull;
+          y += g.uPy * pull;
+          hitLimit = true;
+        }
+        if (g.pathR < MIN_PATH_SIDE) {
+          const push = MIN_PATH_SIDE - g.pathR;
+          x -= g.uRx * push;
+          y -= g.uRy * push;
+          hitLimit = true;
+        } else if (g.pathR > MAX_PATH_SIDE) {
+          const pull = g.pathR - MAX_PATH_SIDE;
+          x += g.uRx * pull;
+          y += g.uRy * pull;
+          hitLimit = true;
+        }
+        x = clamp(x, KNOT_MIN_X, KNOT_MAX_X);
+        y = clamp(y, Math.max(KNOT_MIN_Y, MIN_KNOT_Y_Q), KNOT_MAX_Y);
+      }
+      return { x, y, hitLimit };
+    }
+
+    // Solve exact static equilibrium knot position by damped gradient descent on potential energy
+    function solveEquilibriumKnot(P, Q, R, startX, startY) {
+      let x = startX, y = startY;
+      let hitLimit = false;
+      for (let i = 0; i < 360; i++) {
+        const g = getTangentGeometry(x, y);
+        const fx = P * g.uPx + R * g.uRx;
+        const fy = P * g.uPy + R * g.uRy - Q;
+        const fMag = Math.hypot(fx, fy);
+        if (fMag < 0.02) break;
+        const step = Math.min(0.08, 0.0016 * fMag);
+        const c = constrainKnot(x + (fx / fMag) * step, y + (fy / fMag) * step);
+        hitLimit = c.hitLimit;
+        if (Math.hypot(c.x - x, c.y - y) < 1e-5) { x = c.x; y = c.y; break; }
+        x = c.x; y = c.y;
+      }
+      return { x, y, hitLimit };
+    }
+
     const state = {
       P: 200,
       Q: 200,
@@ -1675,6 +1875,7 @@
       alpha: 120,
       beta: 120,
       gamma: 120,
+      manualHold: false,
       vectors: true,
       labels: true,
       axes: false,
@@ -1684,14 +1885,19 @@
 
     const anim = {
       P: 200, Q: 200, R: 200,
-      alpha: 120, beta: 120, gamma: 120,
-      knotX: 0, knotY: 0.35,
-      pAngle: 150, rAngle: 30
+      knotX: DEFAULT_KNOT.x, knotY: DEFAULT_KNOT.y,
+      vx: 0, vy: 0,
+      targetX: DEFAULT_KNOT.x, targetY: DEFAULT_KNOT.y,
+      lastTime: 0,
+      limitReason: '',
+      hitLimit: false,
     };
 
-    const deg2rad = d => (d * Math.PI) / 180;
-    const rad2deg = r => (r * 180) / Math.PI;
-    const lerp = (a, b, t) => a + (b - a) * t;
+    function syncAnglesFromGeo(geo) {
+      state.alpha = Number(geo.alpha.toFixed(1));
+      state.gamma = Number(geo.gamma.toFixed(1));
+      state.beta  = Number((360 - state.alpha - state.gamma).toFixed(1));
+    }
 
     function computeLami(s) {
       const sa = Math.sin(deg2rad(s.alpha));
@@ -1708,8 +1914,9 @@
       const minRatio = Math.min(psa, qsb, rsg);
       const imbalance = (maxRatio - minRatio) / maxRatio;
       const sumAngles = s.alpha + s.beta + s.gamma;
-      const balanced = Math.abs(sumAngles - 360) <= 1.5 && imbalance < 0.04;
-      return { r1, r2, rm, errPct, psa, qsb, rsg, sumAngles, balanced };
+      const canBalance = (s.P + s.Q > s.R) && (s.Q + s.R > s.P) && (s.P + s.R > s.Q);
+      const balanced = canBalance && !anim.hitLimit && Math.abs(sumAngles - 360) <= 1.5 && imbalance < 0.04;
+      return { r1, r2, rm, errPct, psa, qsb, rsg, sumAngles, balanced, canBalance };
     }
 
     /* =================================================================
@@ -1727,15 +1934,22 @@
     }
 
     function autoBalance() {
-      const P = state.P, Q = state.Q, R = state.R;
-      const cosA = Math.max(-0.98, Math.min(0.98, (Q * Q + R * R - P * P) / (2 * Q * R)));
-      const cosB = Math.max(-0.98, Math.min(0.98, (P * P + R * R - Q * Q) / (2 * P * R)));
-      state.alpha = Math.round(180 - rad2deg(Math.acos(cosA)));
-      state.beta = Math.round(180 - rad2deg(Math.acos(cosB)));
-      state.gamma = Math.max(40, 360 - state.alpha - state.beta);
+      state.manualHold = false;
+      const eq = solveEquilibriumKnot(state.P, state.Q, state.R, anim.knotX, anim.knotY);
+      const geo = getTangentGeometry(eq.x, eq.y);
+      const wp = computeWeightPositions(eq.x, eq.y, geo);
+      anim.targetX = eq.x;
+      anim.targetY = eq.y;
+      anim.hitLimit = wp.pAtBase || wp.rAtBase || wp.qAtBase || wp.pAtTop || wp.rAtTop || eq.hitLimit;
+      anim.limitReason = wp.pAtBase ? 'Weight P resting on base' : wp.rAtBase ? 'Weight R resting on base' : wp.qAtBase ? 'Weight Q resting on base' : (wp.pAtTop || wp.rAtTop) ? 'Weight near pulley stop' : '';
+      syncAnglesFromGeo(geo);
       syncSliders();
       updateAll();
-      showToast(`Balanced: α=${state.alpha}°, β=${state.beta}°, γ=${state.gamma}°`);
+      if (anim.hitLimit) {
+        showToast(anim.limitReason || 'Mechanical stop reached — adjust weights');
+      } else {
+        showToast(`Released to equilibrium: α=${state.alpha.toFixed(1)}°, β=${state.beta.toFixed(1)}°, γ=${state.gamma.toFixed(1)}°`);
+      }
     }
 
     /* =================================================================
@@ -1808,8 +2022,56 @@
           sliderEl.style.setProperty('--ratio', ratio.toFixed(4));
           sliderEl.style.setProperty('--pct', (ratio * 100).toFixed(2) + '%');
           sliderEl.classList.toggle('is-parted', ratio < 0.34 || ratio > 0.74);
-          if (valLabel) valLabel.textContent = `${v}${unit}`;
+          if (valLabel) valLabel.textContent = unit === '°' ? `${Number(v).toFixed(1)}${unit}` : `${v}${unit}`;
           return v;
+        }
+
+        function applySliderChange(next) {
+          if (key === 'P' || key === 'Q' || key === 'R') {
+            state[key] = next;
+            state.manualHold = false;
+            const eq = solveEquilibriumKnot(state.P, state.Q, state.R, anim.knotX, anim.knotY);
+            const geo = getTangentGeometry(eq.x, eq.y);
+            const wp = computeWeightPositions(eq.x, eq.y, geo);
+            anim.targetX = eq.x;
+            anim.targetY = eq.y;
+            anim.hitLimit = wp.pAtBase || wp.rAtBase || wp.qAtBase || wp.pAtTop || wp.rAtTop || eq.hitLimit;
+            anim.limitReason = wp.pAtBase ? 'Weight P resting on base' : wp.rAtBase ? 'Weight R resting on base' : wp.qAtBase ? 'Weight Q resting on base' : (wp.pAtTop || wp.rAtTop) ? 'Weight near pulley stop' : '';
+            syncAnglesFromGeo(geo);
+            syncSliders();
+          } else {
+            state.manualHold = true;
+            if (key === 'alpha') {
+              state.alpha = next;
+              const diff = Math.max(92, Math.min(175, state.gamma));
+              const c = solveKnotForAngles(state.alpha, diff);
+              anim.targetX = c.x; anim.targetY = c.y;
+              anim.hitLimit = c.hitLimit;
+              anim.limitReason = c.hitLimit ? 'Ring reached physical limit' : '';
+              syncAnglesFromGeo(getTangentGeometry(c.x, c.y));
+            } else if (key === 'gamma') {
+              state.gamma = next;
+              const diff = Math.max(92, Math.min(175, state.alpha));
+              const c = solveKnotForAngles(diff, state.gamma);
+              anim.targetX = c.x; anim.targetY = c.y;
+              anim.hitLimit = c.hitLimit;
+              anim.limitReason = c.hitLimit ? 'Ring reached physical limit' : '';
+              syncAnglesFromGeo(getTangentGeometry(c.x, c.y));
+            } else if (key === 'beta') {
+              const targetBeta = next;
+              const sumAG = 360 - targetBeta;
+              const curBias = (state.alpha - state.gamma) * 0.5;
+              const aTry = clamp(sumAG * 0.5 + curBias, 92, 175);
+              const gTry = clamp(sumAG - aTry, 92, 175);
+              const c = solveKnotForAngles(aTry, gTry);
+              anim.targetX = c.x; anim.targetY = c.y;
+              anim.hitLimit = c.hitLimit;
+              anim.limitReason = c.hitLimit ? 'Ring reached physical limit' : '';
+              syncAnglesFromGeo(getTangentGeometry(c.x, c.y));
+            }
+            syncSliders();
+          }
+          updateAll();
         }
 
         sliderControllers[key] = { setVisual, min, max, step };
@@ -1849,9 +2111,8 @@
           const deltaVal = (dx / drag.width) * (max - min);
           const next = snapVal(drag.startVal + deltaVal, min, max, step);
           if (next !== state[key]) {
-            state[key] = next;
             setVisual(next);
-            updateAll();
+            applySliderChange(next);
           }
         });
 
@@ -1877,8 +2138,7 @@
           else if (e.key === 'End') next = max;
           if (next !== null) {
             e.preventDefault();
-            state[key] = setVisual(next);
-            updateAll();
+            applySliderChange(setVisual(next));
           }
         });
       });
@@ -2052,18 +2312,24 @@
       const plus = document.createElement('button');
       plus.textContent = '+';
 
-      minus.addEventListener('click', e => {
-        e.stopPropagation();
-        state[stateKey] = Math.max(50, state[stateKey] - step);
+      const adjustForce = (delta) => {
+        const next = Math.max(50, Math.min(600, state[stateKey] + delta));
+        if (next === state[stateKey]) return;
+        state[stateKey] = next;
+        state.manualHold = false;
+        const eq = solveEquilibriumKnot(state.P, state.Q, state.R, anim.knotX, anim.knotY);
+        const geo = getTangentGeometry(eq.x, eq.y);
+        const wp = computeWeightPositions(eq.x, eq.y, geo);
+        anim.targetX = eq.x;
+        anim.targetY = eq.y;
+        anim.hitLimit = wp.pAtBase || wp.rAtBase || wp.qAtBase || wp.pAtTop || wp.rAtTop || eq.hitLimit;
+        anim.limitReason = wp.pAtBase ? 'Weight P resting on base' : wp.rAtBase ? 'Weight R resting on base' : wp.qAtBase ? 'Weight Q resting on base' : (wp.pAtTop || wp.rAtTop) ? 'Weight near pulley stop' : '';
+        syncAnglesFromGeo(geo);
         syncSliders();
         updateAll();
-      });
-      plus.addEventListener('click', e => {
-        e.stopPropagation();
-        state[stateKey] = Math.min(600, state[stateKey] + step);
-        syncSliders();
-        updateAll();
-      });
+      };
+      minus.addEventListener('click', e => { e.stopPropagation(); adjustForce(-step); });
+      plus.addEventListener('click', e => { e.stopPropagation(); adjustForce(step); });
 
       el.append(minus, txt, plus);
       labelLayer.appendChild(el);
@@ -2145,11 +2411,14 @@
 
     function project(p, w, h) {
       let [x, y, z] = p;
+      y = y + 0.18;
       const cy = Math.cos(cam.rotY), sy = Math.sin(cam.rotY);
       const x1 = x * cy + z * sy, z1 = -x * sy + z * cy;
       const cx = Math.cos(cam.rotX), sx = Math.sin(cam.rotX);
       const y2 = y * cx - z1 * sx, z2 = y * sx + z1 * cx;
-      const baseScale = Math.min(w, h) * 0.115 * cam.zoom;
+      const fitW = w / 9.35;
+      const fitH = h / 6.9;
+      const baseScale = Math.min(fitW, fitH) * 0.94 * cam.zoom;
       const persp = 1 / Math.max(0.65, 1 - z2 / (cam.dist * 2.4));
       const scale = baseScale * persp;
       return { x: w * 0.5 + cam.panX + x1 * scale, y: h * 0.5 + cam.panY - y2 * scale, z: z2, scale };
@@ -2212,29 +2481,43 @@
       }
     }
 
-    function render3D() {
+    function render3D(now) {
       const w = canvasWrap.clientWidth || 700, h = canvasWrap.clientHeight || 500;
       const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
 
-      anim.P = lerp(anim.P, state.P, 0.14);
-      anim.Q = lerp(anim.Q, state.Q, 0.14);
-      anim.R = lerp(anim.R, state.R, 0.14);
-      anim.alpha = lerp(anim.alpha, state.alpha, 0.14);
-      anim.beta = lerp(anim.beta, state.beta, 0.14);
-      anim.gamma = lerp(anim.gamma, state.gamma, 0.14);
+      const tNow = now || performance.now();
+      const dt = anim.lastTime ? Math.min(0.05, (tNow - anim.lastTime) / 1000) : 0.016;
+      anim.lastTime = tNow;
 
-      const pDirDeg = 270 - anim.gamma, rDirDeg = 270 + anim.alpha;
-      const pDir = [Math.cos(deg2rad(pDirDeg)), Math.sin(deg2rad(pDirDeg))];
-      const rDir = [Math.cos(deg2rad(rDirDeg)), Math.sin(deg2rad(rDirDeg))];
-      const netFx = anim.P * pDir[0] + anim.R * rDir[0];
-      const netFy = anim.P * pDir[1] + anim.R * rDir[1] - anim.Q;
-      anim.knotX = lerp(anim.knotX, Math.max(-0.55, Math.min(0.55, netFx / 550)), 0.14);
-      anim.knotY = lerp(anim.knotY, Math.max(-0.20, Math.min(0.95, 0.35 + netFy / 550)), 0.14);
+      // Smoothly interpolate visual force magnitudes (disc count & arrow lengths)
+      const fRate = 1 - Math.exp(-14 * dt);
+      anim.P = lerp(anim.P, state.P, fRate);
+      anim.Q = lerp(anim.Q, state.Q, fRate);
+      anim.R = lerp(anim.R, state.R, fRate);
+
+      // Critically damped spring-mass settle toward equilibrium or manually held target
+      const substeps = 4;
+      const sdt = dt / substeps;
+      const omega = state.manualHold ? 18 : 11;
+      const zeta = state.manualHold ? 0.96 : 0.80; // Slight natural overshoot when weights shift
+      for (let i = 0; i < substeps; i++) {
+        const ax = omega * omega * (anim.targetX - anim.knotX) - 2 * zeta * omega * anim.vx;
+        const ay = omega * omega * (anim.targetY - anim.knotY) - 2 * zeta * omega * anim.vy;
+        anim.vx += ax * sdt;
+        anim.vy += ay * sdt;
+        const c = constrainKnot(anim.knotX + anim.vx * sdt, anim.knotY + anim.vy * sdt);
+        if (Math.abs(c.x - (anim.knotX + anim.vx * sdt)) > 1e-5) anim.vx = 0;
+        if (Math.abs(c.y - (anim.knotY + anim.vy * sdt)) > 1e-5) anim.vy = 0;
+        anim.knotX = c.x;
+        anim.knotY = c.y;
+      }
+
+      // Compute exact tangent geometry & conserved-length hanging weight positions
+      const geo = getTangentGeometry(anim.knotX, anim.knotY);
+      const wp = computeWeightPositions(anim.knotX, anim.knotY, geo);
 
       ctx3.clearRect(0, 0, w, h);
 
-      const boardHex = '#8a5a30';
-      const frameHex = '#5e3b1f';
       const steelHex = '#8d95a1';
       const steelStroke = '#5b626c';
       const boardStroke = '#43290f';
@@ -2242,83 +2525,107 @@
       const brassHex = '#d8b664';
       const brassStroke = isDark ? '#7a622a' : '#6e5722';
       const fg = isDark ? '#F5F5F5' : '#141413';
+      const stringCol = isDark ? '#f7f3e8' : '#7b6f57';
 
       const drawList = [];
-      addBox(drawList, 0, -2.95, 0, 7.8, 0.2, 1.7, '#8a5030', '#4a2a17');
+      // 1. FIXED Wooden Base Board (wider to clear hanging weights P & R cleanly)
+      addBox(drawList, 0, BASE_Y, 0, BASE_W, BASE_H, BASE_D, '#8a5030', '#4a2a17');
       for (let k = 0; k < 9; k++) {
-        const z = -0.72 + k * 0.18, tone = k % 2 ? '#7d4628' : '#9a5c38';
-        drawList.push({ pts: [[-3.86, -2.849, z], [3.86, -2.849, z], [3.86, -2.849, z + 0.025], [-3.86, -2.849, z + 0.025]], fill: tone, stroke: tone, lw: 0.3 });
+        const z = -0.74 + k * 0.185, tone = k % 2 ? '#7d4628' : '#9a5c38';
+        drawList.push({
+          pts: [[-BASE_W / 2 + 0.05, BASE_TOP + 0.002, z], [BASE_W / 2 - 0.05, BASE_TOP + 0.002, z], [BASE_W / 2 - 0.05, BASE_TOP + 0.002, z + 0.025], [-BASE_W / 2 + 0.05, BASE_TOP + 0.002, z + 0.025]],
+          fill: tone, stroke: tone, lw: 0.3
+        });
       }
       const baseEnd = drawList.length;
 
-      const pulleyR = 2.75;
-      const pPulley = [Math.max(-2.95, Math.min(-0.85, anim.knotX + pDir[0] * pulleyR)), Math.max(0.65, Math.min(2.15, anim.knotY + pDir[1] * pulleyR))];
-      const rPulley = [Math.max(0.85, Math.min(2.95, anim.knotX + rDir[0] * pulleyR)), Math.max(0.65, Math.min(2.15, anim.knotY + rDir[1] * pulleyR))];
-
-      for (const [px, py] of [pPulley, rPulley]) {
-        addBox(drawList, px, -2.64, -0.2, 0.95, 0.42, 0.9, '#2b3038', steelStroke);
-        addBox(drawList, px, -2.41, -0.2, 0.86, 0.04, 0.82, '#d9dee5', steelStroke);
-        addDiscY(drawList, px, -2.33, -0.2, 0.34, 0.12, 20, steelHex, steelStroke);
-        const seg = (py + 2.31) / 10;
-        for (let k = 0; k < 10; k++) addDiscY(drawList, px, -2.31 + seg * (k + 0.5), -0.2, 0.1, seg, 16, steelHex, steelHex);
-        addDiscY(drawList, px, py - 0.32, -0.2, 0.15, 0.22, 16, '#8a6a2c', brassStroke);
+      // 2. FIXED Outer Bolted Steel Pillars, Cantilever Arms & Grooved Pulley Wheels
+      const FIXED_STANDS = [[-STAND_X, -PULLEY_X, PULLEY_Y, 1], [STAND_X, PULLEY_X, PULLEY_Y, -1]];
+      for (const [sx, px, py, inward] of FIXED_STANDS) {
+        // Digital readout base housing bolted flat onto BASE_TOP (-2.84), clear of weight pans
+        addBox(drawList, sx, BASE_TOP + 0.21, ROD_Z, 0.84, 0.42, 0.86, '#2b3038', steelStroke);
+        // Top weighing collar plate
+        addBox(drawList, sx, BASE_TOP + 0.44, ROD_Z, 0.76, 0.04, 0.76, '#d9dee5', steelStroke);
+        // Steel flange
+        addDiscY(drawList, sx, BASE_TOP + 0.52, ROD_Z, 0.29, 0.12, 20, steelHex, steelStroke);
+        // FIXED-HEIGHT vertical brushed steel rod from flange up to cantilever clamp
+        const rodBot = BASE_TOP + 0.58;
+        const rodTop = py + 0.14;
+        const rodSegs = 10;
+        const segH = (rodTop - rodBot) / rodSegs;
+        for (let k = 0; k < rodSegs; k++) {
+          addDiscY(drawList, sx, rodBot + segH * (k + 0.5), ROD_Z, 0.095, segH, 16, steelHex, steelHex);
+        }
+        // Brass top collar clamp
+        addDiscY(drawList, sx, py, ROD_Z, 0.15, 0.24, 16, '#8a6a2c', brassStroke);
+        // Rigid horizontal steel cantilever arm reaching inward from STAND_X to PULLEY_X (behind string plane)
+        const armLen = Math.abs(sx - px);
+        const armMidX = (sx + px) * 0.5;
+        addBox(drawList, armMidX, py, ROD_Z, armLen + 0.10, 0.18, 0.18, steelHex, steelStroke);
+        // Flush gusset bracket supporting the cantilever joint
+        addBox(drawList, sx + inward * 0.22, py - 0.14, ROD_Z, 0.36, 0.12, 0.14, '#6f7782', steelStroke);
+        // Offset steel yoke arm reaching forward from ROD_Z to PULLEY_Z at pulley axle
+        addBox(drawList, px, py, (ROD_Z + PULLEY_Z) * 0.5, 0.22, 0.22, PULLEY_Z - ROD_Z + 0.16, steelHex, steelStroke);
+        // Fixed grooved pulley wheel (outer flange, inner groove, hub)
+        addCylinderZ(drawList, px, py, PULLEY_Z, PULLEY_OUTER_R, 0.18, 28, '#c3cad3', steelStroke);
+        addCylinderZ(drawList, px, py, PULLEY_Z, GROOVE_R, 0.21, 24, '#6e7580', steelStroke);
+        addCylinderZ(drawList, px, py, PULLEY_Z + 0.02, 0.12, 0.28, 16, '#d5dbe2', steelStroke);
       }
-      addBox(drawList, pPulley[0], pPulley[1], 0.04, 0.30, 0.30, 0.28, steelHex, steelStroke);
-      addBox(drawList, rPulley[0], rPulley[1], 0.04, 0.30, 0.30, 0.28, steelHex, steelStroke);
-      addCylinderZ(drawList, pPulley[0], pPulley[1], 0.24, 0.46, 0.20, 28, '#c3cad3', steelStroke);
-      addCylinderZ(drawList, pPulley[0], pPulley[1], 0.24, 0.37, 0.22, 24, '#7d848e', steelStroke);
-      addCylinderZ(drawList, pPulley[0], pPulley[1], 0.28, 0.16, 0.30, 16, '#d5dbe2', steelStroke);
-      addCylinderZ(drawList, rPulley[0], rPulley[1], 0.24, 0.46, 0.20, 28, '#c3cad3', steelStroke);
-      addCylinderZ(drawList, rPulley[0], rPulley[1], 0.24, 0.37, 0.22, 24, '#7d848e', steelStroke);
-      addCylinderZ(drawList, rPulley[0], rPulley[1], 0.28, 0.16, 0.30, 16, '#d5dbe2', steelStroke);
 
-      const pHangX = pPulley[0] - 0.40, rHangX = rPulley[0] + 0.40;
-      const pTopY = -0.65 - (anim.P / 600) * 0.75, rTopY = -0.65 - (anim.R / 600) * 0.75;
-      const qTopY = anim.knotY - 1.55 - (anim.Q / 600) * 0.45;
-
-      const addStack = (x, topY, grams, baseHex, stroke) => {
+      // 3. Hanging Weight Pans & Slotted Disc Stacks (move physically with string length!)
+      const addStack = (x, panY, grams, baseHex, stroke) => {
         const count = Math.max(1, Math.min(8, Math.round(grams / 75)));
-        const stackH = count * 0.125 + 0.18;
-        addBox(drawList, x, topY + stackH * 0.5, 0.24, 0.055, stackH, 0.055, metalHex, boardStroke);
-        addDiscY(drawList, x, topY, 0.24, 0.36, 0.075, 20, metalHex, boardStroke);
+        const hookY = panY + HANGER_H;
+        // Central hanger stem from pan up to exact string hook point
+        addBox(drawList, x, panY + HANGER_H * 0.5, PULLEY_Z, 0.052, HANGER_H, 0.052, metalHex, boardStroke);
+        // Small brass hook eye at exact top of stem
+        addCylinderZ(drawList, x, hookY, PULLEY_Z, 0.065, 0.045, 12, brassHex, brassStroke);
+        // Bottom pan disc
+        addDiscY(drawList, x, panY + 0.036, PULLEY_Z, 0.36, 0.072, 20, metalHex, boardStroke);
+        // Slotted cast-iron mass discs stacked cleanly upward from pan top
+        const discH = 0.078;
         for (let i = 0; i < count; i++) {
-          addDiscY(drawList, x, topY + 0.095 + i * 0.125, 0.24, 0.30 - i * 0.008, 0.108, 20, baseHex, stroke);
+          addDiscY(drawList, x, panY + 0.072 + discH * (i + 0.5), PULLEY_Z, 0.30 - i * 0.008, discH - 0.008, 20, baseHex, stroke);
         }
       };
-      addStack(pHangX, pTopY - 0.65, anim.P, '#2c3139', '#e4e8ee');
-      addStack(anim.knotX, qTopY - 0.45, anim.Q, '#2c3139', '#e4e8ee');
-      addStack(rHangX, rTopY - 0.65, anim.R, '#2c3139', '#e4e8ee');
+      addStack(HANG_X_P, wp.panYP, anim.P, '#2c3139', '#e4e8ee');
+      addStack(anim.knotX, wp.panYQ, anim.Q, '#2c3139', '#e4e8ee');
+      addStack(HANG_X_R, wp.panYR, anim.R, '#2c3139', '#e4e8ee');
 
-      ctx3.strokeStyle = isDark ? 'rgba(255,255,255,0.11)' : 'rgba(20,20,19,0.12)';
+      // Floor reference grid
+      ctx3.strokeStyle = isDark ? 'rgba(255,255,255,0.10)' : 'rgba(20,20,19,0.11)';
       ctx3.lineWidth = 1;
       const floorLine = (a, b) => {
         const p0 = project(a, w, h), p1 = project(b, w, h);
         ctx3.beginPath(); ctx3.moveTo(p0.x, p0.y); ctx3.lineTo(p1.x, p1.y); ctx3.stroke();
       };
-      for (let g = -6; g <= 6; g += 0.75) {
-        floorLine([g, -3.06, -6], [g, -3.06, 6]);
-        floorLine([-6, -3.06, g], [6, -3.06, g]);
+      for (let gr = -6; gr <= 6; gr += 0.75) {
+        floorLine([gr, BASE_TOP - BASE_H, -6], [gr, BASE_TOP - BASE_H, 6]);
+        floorLine([-6, BASE_TOP - BASE_H, gr], [6, BASE_TOP - BASE_H, gr]);
       }
 
+      // Fixed calibrated circular protractor dial centered at DEFAULT_KNOT behind the strings
       const dialZ = -0.10;
-      ctx3.strokeStyle = isDark ? 'rgba(255,255,255,0.22)' : 'rgba(20,20,19,0.22)';
-      ctx3.lineWidth = 1.1;
-      for (const r of [0.75, 1.30, 1.85]) {
+      const dialY = DEFAULT_KNOT.y;
+      ctx3.strokeStyle = isDark ? 'rgba(255,255,255,0.20)' : 'rgba(20,20,19,0.20)';
+      ctx3.lineWidth = 1.05;
+      for (const r of [0.68, 1.18, 1.68]) {
         ctx3.beginPath();
         for (let i = 0; i <= 54; i++) {
           const a = (i / 54) * Math.PI * 2;
-          const pt = project([Math.cos(a) * r, 0.35 + Math.sin(a) * r, dialZ], w, h);
+          const pt = project([Math.cos(a) * r, dialY + Math.sin(a) * r, dialZ], w, h);
           if (i === 0) ctx3.moveTo(pt.x, pt.y); else ctx3.lineTo(pt.x, pt.y);
         }
         ctx3.stroke();
       }
       for (let a = 0; a < 360; a += 15) {
-        const rad = deg2rad(a), rIn = a % 30 === 0 ? 0.35 : 1.65;
-        const p0 = project([Math.cos(rad) * rIn, 0.35 + Math.sin(rad) * rIn, dialZ], w, h);
-        const p1 = project([Math.cos(rad) * 1.90, 0.35 + Math.sin(rad) * 1.90, dialZ], w, h);
+        const rad = deg2rad(a), rIn = a % 30 === 0 ? 0.30 : 1.46;
+        const p0 = project([Math.cos(rad) * rIn, dialY + Math.sin(rad) * rIn, dialZ], w, h);
+        const p1 = project([Math.cos(rad) * 1.72, dialY + Math.sin(rad) * 1.72, dialZ], w, h);
         ctx3.beginPath(); ctx3.moveTo(p0.x, p0.y); ctx3.lineTo(p1.x, p1.y); ctx3.stroke();
       }
 
+      // Depth-sorted 3D painter draw
       ctx3.save();
       ctx3.lineJoin = 'round';
       ctx3.lineCap = 'round';
@@ -2332,96 +2639,155 @@
         for (let i = 1; i < item.pr.length; i++) ctx3.lineTo(item.pr[i].x, item.pr[i].y);
         ctx3.closePath();
         if (!state.wireframe) { ctx3.fillStyle = item.fill; ctx3.fill(); }
-        ctx3.strokeStyle = item.stroke; ctx3.lineWidth = Math.max(0.6, (item.lw || 1) * Math.min(1.35, Math.sqrt(cam.zoom))); ctx3.stroke();
+        ctx3.strokeStyle = item.stroke;
+        ctx3.lineWidth = Math.max(0.6, (item.lw || 1) * Math.min(1.35, Math.sqrt(cam.zoom)));
+        ctx3.stroke();
       });
       ctx3.restore();
 
-      if (Math.cos(cam.rotY) > 0.3 && cam.rotX < 0.6) {
-        [[pPulley[0], `${state.P} g`], [rPulley[0], `${state.R} g`]].forEach(([x, text]) => {
-          const c = project([x, -2.64, 0.26], w, h);
-          const bw = 0.78 * c.scale * Math.cos(cam.rotY), bh = 0.3 * c.scale;
+      // Rotating spoke indicators on both FIXED pulley faces (shows real pulley rotation!)
+      if (Math.cos(cam.rotY) > 0.15) {
+        const drawSpokes = (cx, cy, rot) => {
+          ctx3.strokeStyle = isDark ? 'rgba(20,20,20,0.68)' : 'rgba(20,20,19,0.58)';
+          ctx3.lineWidth = Math.max(1.2, 1.8 * Math.min(1.4, cam.zoom));
+          for (let s = 0; s < 3; s++) {
+            const ang = rot + (s * Math.PI * 2) / 3;
+            const p0 = project([cx + Math.cos(ang) * 0.13, cy + Math.sin(ang) * 0.13, PULLEY_Z + 0.105], w, h);
+            const p1 = project([cx + Math.cos(ang) * (GROOVE_R - 0.03), cy + Math.sin(ang) * (GROOVE_R - 0.03), PULLEY_Z + 0.105], w, h);
+            ctx3.beginPath(); ctx3.moveTo(p0.x, p0.y); ctx3.lineTo(p1.x, p1.y); ctx3.stroke();
+          }
+        };
+        drawSpokes(-PULLEY_X, PULLEY_Y, wp.rotL);
+        drawSpokes( PULLEY_X, PULLEY_Y, wp.rotR);
+      }
+
+      // Digital LCD weight readouts mounted on the front face of each fixed outer stand
+      if (Math.cos(cam.rotY) > 0.3 && cam.rotX < 0.65) {
+        [[-STAND_X, `${state.P} g`], [STAND_X, `${state.R} g`]].forEach(([x, text]) => {
+          const c = project([x, BASE_TOP + 0.21, ROD_Z + 0.435], w, h);
+          const bw = 0.70 * c.scale * Math.cos(cam.rotY), bh = 0.26 * c.scale;
           ctx3.fillStyle = '#06231b';
           ctx3.fillRect(c.x - bw / 2, c.y - bh / 2, bw, bh);
           ctx3.fillStyle = '#7dffc4';
-          ctx3.font = `700 ${Math.max(8, bh * 0.7)}px "Google Sans Flex", "Plus Jakarta Sans", system-ui, sans-serif`;
+          ctx3.font = `700 ${Math.max(8, bh * 0.68)}px "Google Sans Flex", "Plus Jakarta Sans", system-ui, sans-serif`;
           ctx3.textAlign = 'center'; ctx3.textBaseline = 'middle';
           ctx3.fillText(text, c.x, c.y, bw);
           ctx3.textBaseline = 'alphabetic';
         });
       }
 
+      // Optional Reference Axes centered at knot default height
       if (state.axes) {
         const drawAxis = (a, b, col) => {
           const p0 = project(a, w, h), p1 = project(b, w, h);
           ctx3.strokeStyle = col; ctx3.lineWidth = 2;
           ctx3.beginPath(); ctx3.moveTo(p0.x, p0.y); ctx3.lineTo(p1.x, p1.y); ctx3.stroke();
         };
-        drawAxis([0, 0.35, 0.1], [2.4, 0.35, 0.1], '#ef4444');
-        drawAxis([0, 0.35, 0.1], [0, 2.75, 0.1], '#22c55e');
-        drawAxis([0, 0.35, 0.1], [0, 0.35, 2.4], '#3b82f6');
+        drawAxis([0, dialY, PULLEY_Z], [2.4, dialY, PULLEY_Z], '#ef4444');
+        drawAxis([0, dialY, PULLEY_Z], [0, dialY + 2.1, PULLEY_Z], '#22c55e');
+        drawAxis([0, dialY, PULLEY_Z], [0, dialY, PULLEY_Z + 2.1], '#3b82f6');
       }
 
-      const knot = [anim.knotX, anim.knotY, 0.11];
+      // 4. EXACT TAUT STRINGS (tangent straight line -> groove wrap arc -> outer vertical hang)
+      const knot = [anim.knotX, anim.knotY, PULLEY_Z];
       const drawSeg = (a, b, col, lw) => {
         const p0 = project(a, w, h), p1 = project(b, w, h);
         ctx3.strokeStyle = col; ctx3.lineWidth = lw;
         ctx3.beginPath(); ctx3.moveTo(p0.x, p0.y); ctx3.lineTo(p1.x, p1.y); ctx3.stroke();
       };
-      drawSeg(knot, [pPulley[0], pPulley[1], 0.11], isDark ? '#f7f3e8' : '#a89c80', 2.3);
-      drawSeg([pHangX, pPulley[1], 0.11], [pHangX, pTopY - 0.65, 0.11], isDark ? '#f7f3e8' : '#a89c80', 2.3);
-      drawSeg(knot, [rPulley[0], rPulley[1], 0.11], isDark ? '#f7f3e8' : '#a89c80', 2.3);
-      drawSeg([rHangX, rPulley[1], 0.11], [rHangX, rTopY - 0.65, 0.11], isDark ? '#f7f3e8' : '#a89c80', 2.3);
-      drawSeg(knot, [anim.knotX, qTopY - 0.45, 0.11], isDark ? '#f7f3e8' : '#a89c80', 2.3);
+      const drawPulleyWrap = (cx, cy, aStart, aEnd, col, lw) => {
+        ctx3.strokeStyle = col; ctx3.lineWidth = lw;
+        ctx3.beginPath();
+        const steps = 16;
+        for (let i = 0; i <= steps; i++) {
+          const ang = aStart + ((aEnd - aStart) * i) / steps;
+          const pt = project([cx + Math.cos(ang) * GROOVE_R, cy + Math.sin(ang) * GROOVE_R, PULLEY_Z], w, h);
+          if (i === 0) ctx3.moveTo(pt.x, pt.y); else ctx3.lineTo(pt.x, pt.y);
+        }
+        ctx3.stroke();
+      };
 
+      // Left string P
+      drawSeg(knot, [geo.tLx, geo.tLy, PULLEY_Z], stringCol, 2.3);
+      drawPulleyWrap(-PULLEY_X, PULLEY_Y, geo.nL, Math.PI, stringCol, 2.3);
+      drawSeg([HANG_X_P, PULLEY_Y, PULLEY_Z], [HANG_X_P, wp.hookYP, PULLEY_Z], stringCol, 2.3);
+
+      // Right string R
+      drawSeg(knot, [geo.tRx, geo.tRy, PULLEY_Z], stringCol, 2.3);
+      drawPulleyWrap(PULLEY_X, PULLEY_Y, geo.nR, 0, stringCol, 2.3);
+      drawSeg([HANG_X_R, PULLEY_Y, PULLEY_Z], [HANG_X_R, wp.hookYR, PULLEY_Z], stringCol, 2.3);
+
+      // Center string Q (hangs vertically below knot)
+      drawSeg(knot, [anim.knotX, wp.hookYQ, PULLEY_Z], stringCol, 2.3);
+
+      // 5. Optional Force Vectors & Live Exact Angle Arcs
       if (state.vectors) {
         const drawArc = (startDeg, endDeg, r, col, lbl) => {
           ctx3.strokeStyle = col; ctx3.lineWidth = 1.6;
           ctx3.beginPath();
-          for (let i = 0; i <= 20; i++) {
-            const a = deg2rad(startDeg + ((endDeg - startDeg) * i) / 20);
-            const pt = project([knot[0] + Math.cos(a) * r, knot[1] + Math.sin(a) * r, 0.18], w, h);
+          for (let i = 0; i <= 22; i++) {
+            const a = deg2rad(startDeg + ((endDeg - startDeg) * i) / 22);
+            const pt = project([knot[0] + Math.cos(a) * r, knot[1] + Math.sin(a) * r, PULLEY_Z + 0.08], w, h);
             if (i === 0) ctx3.moveTo(pt.x, pt.y); else ctx3.lineTo(pt.x, pt.y);
           }
           ctx3.stroke();
           const midA = deg2rad((startDeg + endDeg) / 2);
-          const lp = project([knot[0] + Math.cos(midA) * (r + 0.28), knot[1] + Math.sin(midA) * (r + 0.28), 0.18], w, h);
-          ctx3.fillStyle = col; ctx3.font = '600 11px "Google Sans Flex", "Plus Jakarta Sans", system-ui, sans-serif'; ctx3.textAlign = 'center';
+          const lp = project([knot[0] + Math.cos(midA) * (r + 0.30), knot[1] + Math.sin(midA) * (r + 0.30), PULLEY_Z + 0.08], w, h);
+          ctx3.font = '600 11px "Google Sans Flex", "Plus Jakarta Sans", system-ui, sans-serif';
+          ctx3.textAlign = 'center';
+          ctx3.lineWidth = 4;
+          ctx3.lineJoin = 'round';
+          ctx3.strokeStyle = isDark ? 'rgba(9,9,9,0.88)' : 'rgba(247,246,242,0.90)';
+          ctx3.strokeText(lbl, lp.x, lp.y + 4);
+          ctx3.fillStyle = col;
           ctx3.fillText(lbl, lp.x, lp.y + 4);
         };
-        drawArc(270, 270 + anim.alpha, 0.55, '#60a5fa', `α=${Math.round(anim.alpha)}°`);
-        drawArc(270 - anim.gamma, 270, 0.55, '#f59e0b', `γ=${Math.round(anim.gamma)}°`);
-        drawArc(rDirDeg, rDirDeg + anim.beta, 0.48, '#34d399', `β=${Math.round(anim.beta)}°`);
+        drawArc(-90, geo.dirRDeg, 0.56, '#60a5fa', `α=${geo.alpha.toFixed(0)}°`);
+        drawArc(geo.dirLDeg, 270, 0.56, '#f59e0b', `γ=${geo.gamma.toFixed(0)}°`);
+        drawArc(geo.dirRDeg, geo.dirLDeg, 0.50, '#34d399', `β=${geo.beta.toFixed(0)}°`);
 
         const drawArrow = (from, to, col) => {
           const p0 = project(from, w, h), p1 = project(to, w, h);
           const ang = Math.atan2(p1.y - p0.y, p1.x - p0.x);
-          ctx3.strokeStyle = col; ctx3.fillStyle = col; ctx3.lineWidth = 3.2;
+          ctx3.strokeStyle = col; ctx3.fillStyle = col; ctx3.lineWidth = 3.0;
           ctx3.beginPath(); ctx3.moveTo(p0.x, p0.y); ctx3.lineTo(p1.x, p1.y); ctx3.stroke();
           ctx3.beginPath(); ctx3.moveTo(p1.x, p1.y);
-          ctx3.lineTo(p1.x - 11 * Math.cos(ang - 0.45), p1.y - 11 * Math.sin(ang - 0.45));
-          ctx3.lineTo(p1.x - 11 * Math.cos(ang + 0.45), p1.y - 11 * Math.sin(ang + 0.45));
+          ctx3.lineTo(p1.x - 10 * Math.cos(ang - 0.45), p1.y - 10 * Math.sin(ang - 0.45));
+          ctx3.lineTo(p1.x - 10 * Math.cos(ang + 0.45), p1.y - 10 * Math.sin(ang + 0.45));
           ctx3.closePath(); ctx3.fill();
         };
-        drawArrow(knot, [knot[0] + pDir[0] * (0.7 + anim.P / 520), knot[1] + pDir[1] * (0.7 + anim.P / 520), 0.22], brassHex);
-        drawArrow(knot, [knot[0], knot[1] - (0.7 + anim.Q / 520), 0.22], fg);
-        drawArrow(knot, [knot[0] + rDir[0] * (0.7 + anim.R / 520), knot[1] + rDir[1] * (0.7 + anim.R / 520), 0.22], brassHex);
+        const lenP = 0.62 + anim.P / 540;
+        const lenQ = 0.62 + anim.Q / 540;
+        const lenR = 0.62 + anim.R / 540;
+        drawArrow(knot, [knot[0] + geo.uPx * lenP, knot[1] + geo.uPy * lenP, PULLEY_Z + 0.08], brassHex);
+        drawArrow(knot, [knot[0], knot[1] - lenQ, PULLEY_Z + 0.08], fg);
+        drawArrow(knot, [knot[0] + geo.uRx * lenR, knot[1] + geo.uRy * lenR, PULLEY_Z + 0.08], brassHex);
       }
 
+      // Central brass equilibrium ring (knot)
       const kp = project(knot, w, h);
+      const ringR = Math.max(6, 0.13 * kp.scale);
       ctx3.fillStyle = brassHex; ctx3.strokeStyle = brassStroke; ctx3.lineWidth = 2;
-      ctx3.beginPath(); ctx3.arc(kp.x, kp.y, Math.max(6, 0.14 * kp.scale), 0, Math.PI * 2);
+      ctx3.beginPath(); ctx3.arc(kp.x, kp.y, ringR, 0, Math.PI * 2);
       ctx3.fill(); ctx3.stroke();
+      ctx3.fillStyle = isDark ? '#090909' : '#F7F6F2';
+      ctx3.beginPath(); ctx3.arc(kp.x, kp.y, ringR * 0.42, 0, Math.PI * 2);
+      ctx3.fill();
 
+      // Floating ± label pills anchored below each moving weight pan
       if (labelAnchors.P) {
-        labelAnchors.P.p = [pHangX, pTopY - 1.05, 0.16]; labelAnchors.P.txt.textContent = `P: ${state.P}g`;
-        labelAnchors.Q.p = [anim.knotX, qTopY - 0.90, 0.16]; labelAnchors.Q.txt.textContent = `Q: ${state.Q}g`;
-        labelAnchors.R.p = [rHangX, rTopY - 1.05, 0.16]; labelAnchors.R.txt.textContent = `R: ${state.R}g`;
+        labelAnchors.P.p = [HANG_X_P, Math.max(BASE_TOP + 0.12, wp.panYP - 0.14), PULLEY_Z];
+        labelAnchors.P.txt.textContent = `P: ${state.P}g`;
+        labelAnchors.Q.p = [anim.knotX, Math.max(BASE_TOP + 0.12, wp.panYQ - 0.14), PULLEY_Z];
+        labelAnchors.Q.txt.textContent = `Q: ${state.Q}g`;
+        labelAnchors.R.p = [HANG_X_R, Math.max(BASE_TOP + 0.12, wp.panYR - 0.14), PULLEY_Z];
+        labelAnchors.R.txt.textContent = `R: ${state.R}g`;
         Object.values(labelAnchors).forEach(({ el, p }) => {
           el.style.display = state.labels ? 'inline-flex' : 'none';
           if (!state.labels) return;
           const sp = project(p, w, h);
-          const lx = Math.max(46, Math.min(w - 46, sp.x));
-          const ly = Math.max(54, Math.min(h - 46, sp.y));
+          const lx = Math.max(52, Math.min(w - 52, sp.x));
+          const ly = Math.max(58, Math.min(h - 46, sp.y));
           el.style.left = `${lx}px`; el.style.top = `${ly}px`;
         });
       }
@@ -2431,25 +2797,80 @@
 
     function drawFBD() {
       const c = document.getElementById('fbd-canvas');
+      if (!c) return;
       const ctx = c.getContext('2d');
       const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
-      const fg = isDark ? '#F5F5F5' : '#141413', muted = isDark ? '#A3A3A3' : '#5C5B56';
+      const fg = isDark ? '#F5F5F5' : '#141413', muted = isDark ? '#8F8F8F' : '#63625C';
+      const border = isDark ? '#383838' : '#CCC9BE';
       ctx.clearRect(0, 0, c.width, c.height);
-      const cx = c.width / 2, cy = c.height / 2 + 12;
-      [
-        { deg: 90, label: `Q (${state.Q} g)` },
-        { deg: 90 + state.alpha, label: `R (${state.R} g)` },
-        { deg: 90 + state.alpha + state.beta, label: `P (${state.P} g)` }
-      ].forEach(item => {
-        const rad = deg2rad(item.deg);
-        const ex = cx + Math.cos(rad) * 96, ey = cy + Math.sin(rad) * 96;
-        ctx.strokeStyle = fg; ctx.lineWidth = 2.5;
+
+      const cx = c.width / 2, cy = c.height / 2 + 8;
+      // Match 3D apparatus orientation: Q straight down, P up-left, R up-right
+      const radQ = Math.PI / 2;                              // down (screen Y+)
+      const radP = radQ + deg2rad(state.gamma);              // up-left
+      const radR = radQ - deg2rad(state.alpha);              // up-right
+
+      // Subtle crosshair guides
+      ctx.strokeStyle = border;
+      ctx.lineWidth = 1;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.moveTo(cx - 170, cy); ctx.lineTo(cx + 170, cy);
+      ctx.moveTo(cx, cy - 110); ctx.lineTo(cx, cy + 120);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Angle arcs (screen angles: canvas Y increases downward)
+      const drawFbdArc = (a0, a1, r, lbl) => {
+        ctx.strokeStyle = muted;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, a0, a1, false);
+        ctx.stroke();
+        const mid = (a0 + a1) / 2;
+        ctx.fillStyle = muted;
+        ctx.font = '600 12px "Google Sans Flex", "Plus Jakarta Sans", system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(lbl, cx + Math.cos(mid) * (r + 16), cy + Math.sin(mid) * (r + 16));
+      };
+      drawFbdArc(radR, radQ, 38, `α=${state.alpha.toFixed(1)}°`);
+      drawFbdArc(radQ, radP, 38, `γ=${state.gamma.toFixed(1)}°`);
+      drawFbdArc(radP, radR + Math.PI * 2, 32, `β=${state.beta.toFixed(1)}°`);
+
+      const vecs = [
+        { rad: radP, label: `P = ${state.P} g`, align: 'right',  dx: -14, dy: -4 },
+        { rad: radQ, label: `Q = ${state.Q} g`, align: 'center', dx: 0,   dy: 20 },
+        { rad: radR, label: `R = ${state.R} g`, align: 'left',   dx: 14,  dy: -4 },
+      ];
+      vecs.forEach(item => {
+        const len = 94;
+        const ex = cx + Math.cos(item.rad) * len;
+        const ey = cy + Math.sin(item.rad) * len;
+        ctx.strokeStyle = fg; ctx.fillStyle = fg; ctx.lineWidth = 2.6;
         ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(ex, ey); ctx.stroke();
-        ctx.fillStyle = fg; ctx.font = '600 13px "Google Sans Flex", "Plus Jakarta Sans", system-ui, sans-serif';
-        ctx.fillText(item.label, ex + Math.cos(rad) * 14 - 24, ey + Math.sin(rad) * 14 + 4);
+        // Arrowhead
+        ctx.beginPath();
+        ctx.moveTo(ex, ey);
+        ctx.lineTo(ex - 10 * Math.cos(item.rad - 0.42), ey - 10 * Math.sin(item.rad - 0.42));
+        ctx.lineTo(ex - 10 * Math.cos(item.rad + 0.42), ey - 10 * Math.sin(item.rad + 0.42));
+        ctx.closePath(); ctx.fill();
+        // Non-overlapping label
+        ctx.font = '700 13px "Google Sans Flex", "Plus Jakarta Sans", system-ui, sans-serif';
+        ctx.textAlign = item.align;
+        ctx.textBaseline = 'middle';
+        ctx.fillText(item.label, ex + item.dx, ey + item.dy);
       });
-      ctx.fillStyle = muted; ctx.font = '12px "Google Sans Flex", "Plus Jakarta Sans", system-ui, sans-serif';
-      ctx.fillText(`FBD Fig 2  •  α=${state.alpha}°  β=${state.beta}°  γ=${state.gamma}°`, 20, 28);
+
+      // Center ring dot
+      ctx.fillStyle = fg;
+      ctx.beginPath(); ctx.arc(cx, cy, 5.5, 0, Math.PI * 2); ctx.fill();
+
+      ctx.fillStyle = muted;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'alphabetic';
+      ctx.font = '12px "Google Sans Flex", "Plus Jakarta Sans", system-ui, sans-serif';
+      ctx.fillText(`FBD Fig 2  •  α = ${state.alpha.toFixed(1)}°  β = ${state.beta.toFixed(1)}°  γ = ${state.gamma.toFixed(1)}°  (Sum = ${(state.alpha + state.beta + state.gamma).toFixed(1)}°)`, 20, 26);
     }
 
     function renderTable() {
@@ -2501,7 +2922,15 @@
 
     document.getElementById('m-record').addEventListener('click', recordReading);
     document.getElementById('m-reset').addEventListener('click', () => {
-      Object.assign(state, { P: 200, Q: 200, R: 200, alpha: 120, beta: 120, gamma: 120 });
+      state.P = 200; state.Q = 200; state.R = 200;
+      state.manualHold = false;
+      const eq = solveEquilibriumKnot(200, 200, 200, DEFAULT_KNOT.x, DEFAULT_KNOT.y);
+      const geo = getTangentGeometry(eq.x, eq.y);
+      anim.targetX = eq.x;
+      anim.targetY = eq.y;
+      anim.hitLimit = false;
+      anim.limitReason = '';
+      syncAnglesFromGeo(geo);
       syncSliders();
       updateAll();
       showToast('Apparatus reset to equilibrium defaults');
@@ -2522,19 +2951,36 @@
       document.getElementById('r-qsb').textContent = c.qsb.toFixed(1);
       document.getElementById('r-rsg').textContent = c.rsg.toFixed(1);
       document.getElementById('r-sum').textContent = `${c.sumAngles.toFixed(1)}°`;
-      document.getElementById('eq-badge').textContent = c.balanced ? 'EQUILIBRIUM: BALANCED' : 'EQUILIBRIUM: OFF-BALANCE';
+      const eqBadge = document.getElementById('eq-badge');
+      if (eqBadge) {
+        if (!c.canBalance) eqBadge.textContent = 'UNBALANCED: FORCE LIMIT';
+        else if (anim.hitLimit) eqBadge.textContent = 'EQUILIBRIUM: LIMIT STOP';
+        else if (state.manualHold && !c.balanced) eqBadge.textContent = 'HELD: OFF-BALANCE';
+        else if (c.balanced) eqBadge.textContent = 'EQUILIBRIUM: BALANCED';
+        else eqBadge.textContent = 'EQUILIBRIUM: OFF-BALANCE';
+      }
+      const modeHint = document.getElementById('mode-hint');
+      if (modeHint) {
+        if (anim.hitLimit && anim.limitReason) modeHint.textContent = `${anim.limitReason}. Adjust weights to lift clear of the stop.`;
+        else if (state.manualHold) modeHint.textContent = 'Holding ring manually. Press "Release Knot" or adjust P, Q, R to let it settle.';
+        else modeHint.textContent = 'Changing weights P, Q, R moves the knot and updates angles live. Slide an angle to hold the ring manually.';
+      }
       const calcLbl = document.getElementById('calc-reading-label');
-      if (calcLbl) calcLbl.textContent = `Calculation for P=${state.P}g, Q=${state.Q}g, R=${state.R}g (α=${state.alpha}°, β=${state.beta}°, γ=${state.gamma}°)`;
+      if (calcLbl) calcLbl.textContent = `Calculation for P=${state.P}g, Q=${state.Q}g, R=${state.R}g (α=${state.alpha.toFixed(1)}°, β=${state.beta.toFixed(1)}°, γ=${state.gamma.toFixed(1)}°)`;
       const assistStatus = document.getElementById('assist-status');
       if (assistStatus) {
-        assistStatus.textContent = c.balanced
-          ? `Balanced (R_m = ${c.rm.toFixed(2)} g, Error = ${c.errPct.toFixed(2)}%)`
-          : `Off-balance: try Auto-Balance (R_m = ${c.rm.toFixed(2)} g)`;
+        if (anim.hitLimit && anim.limitReason) {
+          assistStatus.textContent = `${anim.limitReason} (triangle inequality / base stop).`;
+        } else if (c.balanced) {
+          assistStatus.textContent = `Balanced (R_m = ${c.rm.toFixed(2)} g, Error = ${c.errPct.toFixed(2)}%)`;
+        } else {
+          assistStatus.textContent = `Off-balance: release knot to settle (R_m = ${c.rm.toFixed(2)} g)`;
+        }
       }
 
-      document.getElementById('sub-r1').innerHTML = `<span class="math-eq" style="font-size:17px;"><span class="frac"><span class="num">${state.P}</span><span class="den">sin ${state.beta}°</span></span><span>× sin ${state.gamma}°</span></span>`;
+      document.getElementById('sub-r1').innerHTML = `<span class="math-eq" style="font-size:17px;"><span class="frac"><span class="num">${state.P}</span><span class="den">sin ${state.beta.toFixed(1)}°</span></span><span>× sin ${state.gamma.toFixed(1)}°</span></span>`;
       document.getElementById('res-r1').textContent = `R′ = ${c.r1.toFixed(2)} g`;
-      document.getElementById('sub-r2').innerHTML = `<span class="math-eq" style="font-size:17px;"><span class="frac"><span class="num">${state.Q}</span><span class="den">sin ${state.alpha}°</span></span><span>× sin ${state.gamma}°</span></span>`;
+      document.getElementById('sub-r2').innerHTML = `<span class="math-eq" style="font-size:17px;"><span class="frac"><span class="num">${state.Q}</span><span class="den">sin ${state.alpha.toFixed(1)}°</span></span><span>× sin ${state.gamma.toFixed(1)}°</span></span>`;
       document.getElementById('res-r2').textContent = `R″ = ${c.r2.toFixed(2)} g`;
       document.getElementById('sub-rm').innerHTML = `<span class="math-eq" style="font-size:17px;"><span class="frac"><span class="num">${c.r1.toFixed(2)} + ${c.r2.toFixed(2)}</span><span class="den">2</span></span></span>`;
       document.getElementById('res-rm').innerHTML = `R<sub>m</sub> = ${c.rm.toFixed(2)} g`;
@@ -2544,6 +2990,11 @@
     }
 
     window.addEventListener('DOMContentLoaded', () => {
+      const initEq = solveEquilibriumKnot(state.P, state.Q, state.R, DEFAULT_KNOT.x, DEFAULT_KNOT.y);
+      anim.knotX = anim.targetX = initEq.x;
+      anim.knotY = anim.targetY = initEq.y;
+      syncAnglesFromGeo(getTangentGeometry(initEq.x, initEq.y));
+
       wireOriginButtons();
       wireSlideOnlySliders();
       requestAnimationFrame(syncPillInstant);
