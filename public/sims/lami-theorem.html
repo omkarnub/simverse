@@ -1170,38 +1170,12 @@
         <button class="nav-tab" id="tab-sim" role="tab" type="button" aria-selected="false" data-view="simulation">Simulation</button>
         <button class="nav-tab" id="tab-calc" role="tab" type="button" aria-selected="false" data-view="calculations">Calculations</button>
       </nav>
-      <button class="btn small-btn" id="assist-toggle" type="button">
-        <span class="origin-fill" aria-hidden="true"></span>
-        <span class="btn-label">Assist</span>
-      </button>
       <div class="theme-switch-wrap">
         <input class="theme-switch" id="theme-toggle" type="checkbox"
                aria-label="Switch to light mode" title="Toggle light / dark theme" />
       </div>
     </div>
   </header>
-
-  <aside class="assist-drawer" id="assist-drawer" aria-label="Lami's Theorem Assist">
-    <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-      <h3><span class="assist-loader" aria-hidden="true"></span><span>Lami's Theorem Assist</span></h3>
-      <button class="pill-btn" id="assist-close" type="button">Close</button>
-    </div>
-    <p id="assist-status">Checking equilibrium...</p>
-    <div style="display:flex; gap:8px; flex-wrap:wrap;">
-      <button class="btn btn-primary btn-xs" id="assist-auto-balance" type="button">
-        <span class="origin-fill" aria-hidden="true"></span>
-        <span class="btn-label">Auto Balance</span>
-      </button>
-      <button class="btn btn-xs" id="assist-balance" type="button">
-        <span class="origin-fill" aria-hidden="true"></span>
-        <span class="btn-label">Balance Now</span>
-      </button>
-      <button class="btn btn-xs" id="assist-record" type="button">
-        <span class="origin-fill" aria-hidden="true"></span>
-        <span class="btn-label">Record Reading</span>
-      </button>
-    </div>
-  </aside>
 
   <!-- =================================================================
        VIEW 1 — HOME
@@ -2251,19 +2225,22 @@
     }
 
     /* =================================================================
-       ASSIST DRAWER & SMOOTH ACCORDIONS
+       SMOOTH ACCORDIONS (Assist drawer removed to match standard topbar)
        ================================================================= */
     const assistDrawer = document.getElementById('assist-drawer');
-    document.getElementById('assist-toggle').addEventListener('click', () => {
-      assistDrawer.classList.toggle('open');
-      updateAll();
+    const assistToggle = document.getElementById('assist-toggle');
+    if (assistToggle && assistDrawer) {
+      assistToggle.addEventListener('click', () => {
+        assistDrawer.classList.toggle('open');
+        updateAll();
+      });
+    }
+    document.getElementById('assist-close')?.addEventListener('click', () => {
+      assistDrawer?.classList.remove('open');
     });
-    document.getElementById('assist-close').addEventListener('click', () => {
-      assistDrawer.classList.remove('open');
-    });
-    document.getElementById('assist-auto-balance').addEventListener('click', autoBalance);
-    document.getElementById('assist-balance').addEventListener('click', autoBalance);
-    document.getElementById('assist-record').addEventListener('click', recordReading);
+    document.getElementById('assist-auto-balance')?.addEventListener('click', autoBalance);
+    document.getElementById('assist-balance')?.addEventListener('click', autoBalance);
+    document.getElementById('assist-record')?.addEventListener('click', recordReading);
 
     document.querySelectorAll('.acc-trigger').forEach(btn => {
       btn.addEventListener('click', () => {

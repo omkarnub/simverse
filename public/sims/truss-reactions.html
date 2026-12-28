@@ -149,9 +149,9 @@ html,body{overflow-x:clip}p+p{margin-top:var(--s2)}:root[data-theme=dark]{color-
 </head>
 <body>
 <header class="top">
- <div class="eye lab">Truss Lab</div>
+ <div class="eye lab">Mechanics Lab · Truss Analysis</div>
  <div class="row" style="flex-wrap:nowrap;gap:var(--s2);align-items:center">
-  <nav class="nav" aria-label="Views"><button data-v="home">Theory</button><button data-v="sim">Simulate</button><button data-v="calc">Calculations</button><button data-v="qa">Practice</button></nav>
+  <nav class="nav" aria-label="Views"><button data-v="home">Home</button><button data-v="sim">Simulation</button><button data-v="calc">Calculations</button></nav>
   <button class="theme" id="theme" aria-label="Toggle light or dark mode"><i></i></button>
  </div>
 </header>
@@ -181,7 +181,7 @@ html,body{overflow-x:clip}p+p{margin-top:var(--s2)}:root[data-theme=dark]{color-
   <div class="acc"><button aria-expanded="false">7. Method of sections <span>+</span></button><div><p>Pass an imaginary section through at most three members whose forces are unknown (not all meeting at one point and not all parallel), and treat either side as a free body. Use the three equations of equilibrium:</p><div class="eq">ΣFx = 0 &nbsp; ΣFy = 0 &nbsp; ΣM = 0</div><p>Take moments about the point where two cut members meet to find the third force directly. This is quicker than the method of joints when only a few members are asked for.</p></div></div>
   <div class="acc"><button aria-expanded="false">8. Zero-force members <span>+</span></button><div><p>Two quick checks at an unloaded joint save work:</p><p>• Two non-collinear members meet and there is no external load or support: both members are zero-force.<br>• Three members meet, two are collinear and there is no external load or support: the third member is zero-force.</p><p>Zero-force members still keep the truss stable. They are shown dim in the simulator.</p></div></div>
   <div class="acc"><button aria-expanded="false">9. Stress and deflection <span>+</span></button><div><p>The axial stress in a member and its change in length are:</p><div class="eq">σ = N / A &nbsp;&nbsp; δ = N·L / (A·E)</div><p>N is the member force, A the section area, L the length and E the modulus of elasticity. A larger area lowers stress and deflection. In a determinate truss it does not change the member forces.</p></div></div>
-  <div class="acc"><button aria-expanded="false">10. How the simulator solves it <span>+</span></button><div><p>The Steps and Practice tabs work out member forces by the method of joints. The live 2D and 3D view uses the stiffness matrix method, which gives the same member forces as the joint and section methods for a determinate truss and also handles indeterminate ones. Each member adds the matrix k = (EA/L)·vᵀv, where v = [−c −s c s] and c, s are the cosine and sine of its angle, supported degrees of freedom are removed and K·u = F is solved. Member force then follows from its stretch:</p><div class="eq">N = (EA / L) · Δ</div><p>Assumptions: E = 200 GPa, one uniform section area, small deflections, no buckling check. Deflections are magnified for visibility. A singular matrix means a mechanism.</p></div></div></div>
+  <div class="acc"><button aria-expanded="false">10. How the simulator solves it <span>+</span></button><div><p>The Calculations tab works out member forces by the method of joints. The live 2D and 3D view uses the stiffness matrix method, which gives the same member forces as the joint and section methods for a determinate truss and also handles indeterminate ones. Each member adds the matrix k = (EA/L)·vᵀv, where v = [−c −s c s] and c, s are the cosine and sine of its angle, supported degrees of freedom are removed and K·u = F is solved. Member force then follows from its stretch:</p><div class="eq">N = (EA / L) · Δ</div><p>Assumptions: E = 200 GPa, one uniform section area, small deflections, no buckling check. Deflections are magnified for visibility. A singular matrix means a mechanism.</p></div></div></div>
 </div></section>
 
 <section class="view" id="v-sim">
@@ -212,10 +212,6 @@ html,body{overflow-x:clip}p+p{margin-top:var(--s2)}:root[data-theme=dark]{color-
  <div><div class="eye">Analytical Verification</div><h1>Calculations</h1><p style="color:var(--mu);margin-top:var(--s2)">Method of joints, step by step, for the current truss and loads. Positive force is tension.</p></div>
  <div id="cl" class="stack"></div>
  <div class="row" style="justify-content:space-between"><button class="btn" data-go="sim">← Back to Simulation</button><button class="btn" data-go="home">Back to Home</button></div>
-</div></section>
-<section class="view" id="v-qa"><div class="wrap stack">
- <div><div class="eye">Practice // Question generator</div><h1>Truss Solver</h1></div>
- <div class="card q" id="qq"></div><div class="card" id="qs"></div>
 </div></section>
 </main>
 <script type="module">
@@ -538,7 +534,7 @@ function loop(now){raf=0;if(!active())return;
  if(S.play||S.mode=='3d')raf=requestAnimationFrame(loop)}
 /* ---- views, theme, events ---- */
 function show(v){view=v;$$('.view').forEach(e=>e.classList.toggle('on',e.id=='v-'+v)); $$('.nav button').forEach(b=>{if(b.dataset.v==v)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});
- scrollTo(0,0);if(v!='sim')S.play=false;if(v=='sim'){size();init3();size();readouts()}if(v=='calc')calcs();if(v=='qa')renderQ();kick()}
+ scrollTo(0,0);if(v!='sim')S.play=false;if(v=='sim'){size();init3();size();readouts()}if(v=='calc')calcs();kick()}
 function theme(t){document.documentElement.dataset.theme=t;try{localStorage.setItem('theme',t)}catch(e){}window.dispatchEvent(new CustomEvent('themechange',{detail:{theme:t}}));if(T3.ready)build3();dirty=true;kick()}
 let no3=false;
 function setMode(m){if(m=='3d'&&no3){$('#hint').textContent='3D unavailable: the Three.js CDN could not be reached.';return}S.mode=m;$('#c2').style.display=m=='2d'?'block':'none';$('#c3').style.display=m=='3d'?'block':'none';$('#m2').setAttribute('aria-pressed',m=='2d');$('#m3').setAttribute('aria-pressed',m=='3d');if(m=='3d'){$('#ld3').hidden=!!T3.ready||!THREE;init3();size();build3()}dirty=true;kick()}
@@ -563,7 +559,7 @@ function genQ(){push();S.type=pick(['warren','pratt','howe']);S.np=pick([4,6]);S
  S.loads=[];for(let i=1;i<S.np;i++)if(Math.random()<.7)S.loads.push({n:i,fx:0,fy:-pick([5,10,15,20,25,30])});
  if(S.loads.length<2)S.loads=[{n:1,fx:0,fy:-pick([10,20])},{n:S.np-1,fx:0,fy:-pick([10,20])}];
  S.f=1;S.t=0;S.play=false;R=solve();const c=R.F.map((v,i)=>i).filter(i=>Math.abs(R.F[i])>1e-6*R.ma);
- Q={t:pick(c),show:false,res:'',val:''};update();show('qa')}
+ Q={t:pick(c),show:false,res:'',val:''};update();show('calc')}
 function svgT(){const N=S.nodes,xs=N.map(n=>n.x),ys=N.map(n=>n.y),x0=Math.min(...xs),y0=Math.min(...ys),w=Math.max(...xs)-x0||1,h=Math.max(...ys)-y0||1,sc=Math.min(560/w,170/h,60),p=56,Wd=w*sc+2*p,Ht=h*sc+2*p+72,PX=x=>p+(x-x0)*sc,PY=y=>p+30+(h-(y-y0))*sc;
  let o=`<svg viewBox="0 0 ${Wd} ${Ht}" style="width:100%;height:auto;max-height:300px;color:var(--tx)" role="img" aria-label="Truss diagram"><defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker><marker id="dm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>`;
  S.mem.forEach(([a,b])=>o+=`<line x1="${PX(N[a].x)}" y1="${PY(N[a].y)}" x2="${PX(N[b].x)}" y2="${PY(N[b].y)}" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>`);

@@ -418,7 +418,7 @@
   </style>
 </head>
 <body>
-  <script>try{var t=localStorage.getItem('simverse_collision_theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t;}catch(e){}</script>
+  <script>try{var t=localStorage.getItem('theme')||localStorage.getItem('simverse_collision_theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t;}catch(e){}</script>
 
   <!-- Top Sticky Header -->
   <header class="topbar">
@@ -1092,7 +1092,7 @@
       if ($('themeToggle')) $('themeToggle').addEventListener('change', () => {
         const next = $('themeToggle').checked ? 'light' : 'dark';
         document.documentElement.dataset.theme = next;
-        try { localStorage.setItem('simverse_collision_theme', next); } catch (_) {}
+        try { localStorage.setItem('theme', next); localStorage.setItem('simverse_collision_theme', next); } catch (_) {}
         render3D();
         showToast(`Switched to ${next} theme`);
       });
@@ -1112,5 +1112,17 @@
       window.addEventListener('resize', () => { resizeCanvas(); render3D(); });
     });
   </script>
+<script>
+(function () {
+  if (window.parent === window) return;
+  window.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape' || e.defaultPrevented) return;
+    var tag = document.activeElement && document.activeElement.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    if (document.querySelector('[role="dialog"]:not([hidden]):not([aria-hidden="true"]), .modal.is-open, .drawer.is-open')) return;
+    window.parent.postMessage({ type: 'simverse:close' }, window.location.origin);
+  });
+})();
+</script>
 </body>
 </html>
