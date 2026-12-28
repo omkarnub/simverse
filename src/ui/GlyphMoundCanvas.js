@@ -26,7 +26,7 @@ function pickChar(v) {
   return tier[(Math.random() * tier.length) | 0];
 }
 
-export const GLYPH_FLIGHT_MS = 380;
+export const GLYPH_FLIGHT_MS = 210;
 
 /**
  * Materializes a spoken word out of the shimmering ASCII glyphs into crisp white text.
@@ -46,7 +46,7 @@ export function animateWordFromGlyphs(el, word, delayMs = 0) {
   }
 
   const startMs = performance.now() + delayMs;
-  const durationMs = Math.min(260, 120 + target.length * 16);
+  const durationMs = Math.min(185, 85 + target.length * 12);
 
   // Show initial glyph form immediately so it visibly emerges from the mound
   let initStr = '';
@@ -268,7 +268,7 @@ export function createGlyphMoundCanvas(canvas, hostEl) {
         const x1 = r.left - host.left + Math.random() * r.width;
         const y1 = r.top - host.top + r.height / 2 + (Math.random() - 0.5) * r.height * 0.6;
         particles.push({
-          born: born + Math.random() * 90,
+          born: born + Math.random() * 55,
           dur: GLYPH_FLIGHT_MS * (0.75 + Math.random() * 0.25),
           x0,
           y0,

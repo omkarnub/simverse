@@ -130,11 +130,17 @@
 .svai-orb-eye--l { left: 31%; }
 .svai-orb-eye--r { left: 57%; }
 
+.svai-orb-wrap {
+  transition: opacity 0.26s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 .svai-root.is-open .svai-orb-wrap {
   opacity: 0;
   pointer-events: none;
-  transform: scale(0.88);
-  transition: opacity 0.18s ease, transform 0.18s ease;
+  transform: scale(0.72) translateY(-6px);
+  transition: opacity 0.2s cubic-bezier(0.4, 0, 1, 1),
+    transform 0.24s cubic-bezier(0.4, 0, 1, 1);
 }
 
 /* ============================================================================
@@ -251,17 +257,26 @@
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.44), inset 0 1px 0 rgba(255, 255, 255, 0.18);
   overflow: hidden;
   opacity: 0;
-  transform: translateY(16px) scale(0.95);
-  transform-origin: bottom right;
+  visibility: hidden;
+  transform: translate3d(0, 14px, 0) scale(0.86);
+  transform-origin: calc(100% - 29px) calc(100% - 29px);
   pointer-events: none;
-  transition: opacity 0.22s cubic-bezier(0.22, 1, 0.36, 1),
-    transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform, opacity;
+  transition:
+    opacity 0.22s cubic-bezier(0.4, 0, 0.2, 1),
+    transform 0.26s cubic-bezier(0.4, 0, 0.2, 1),
+    visibility 0s linear 0.26s;
 }
 
 .svai-root.is-open .svai-panel {
   opacity: 1;
-  transform: translateY(0) scale(1);
+  visibility: visible;
+  transform: translate3d(0, 0, 0) scale(1);
   pointer-events: auto;
+  transition:
+    opacity 0.28s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 0.38s cubic-bezier(0.16, 1, 0.3, 1),
+    visibility 0s linear 0s;
 }
 
 /* Header */
@@ -422,6 +437,37 @@
   border-radius: 6px;
   background: rgba(255, 255, 255, 0.12);
   color: #ffffff;
+}
+
+.svai-msg em {
+  font-style: italic;
+  color: rgba(255, 255, 255, 0.92);
+}
+
+.svai-msg sub,
+.svai-msg sup {
+  font-size: 0.74em;
+  line-height: 0;
+  position: relative;
+  vertical-align: baseline;
+}
+
+.svai-msg sup { top: -0.45em; }
+.svai-msg sub { bottom: -0.22em; }
+
+.svai-list {
+  margin: 5px 0 6px;
+  padding-left: 18px;
+  white-space: normal;
+}
+
+.svai-list li {
+  margin: 2.5px 0;
+  line-height: 1.48;
+}
+
+.svai-list li::marker {
+  color: rgba(255, 255, 255, 0.65);
 }
 
 /* ============================================================================
@@ -654,6 +700,17 @@
 .svai-send-btn:disabled {
   opacity: 0.4;
   cursor: default;
+}
+
+.svai-send-btn.is-stop {
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.36);
+}
+
+.svai-send-btn.is-stop:hover {
+  background: rgba(255, 255, 255, 0.26);
+  border-color: rgba(255, 255, 255, 0.56);
 }
 
 /* Inline voice layer (active inside the SAME glass composer when listening) */

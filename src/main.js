@@ -17,6 +17,7 @@ import { buildClassroomFurniture } from './room/ClassroomFurniture.js';
 import { buildLabStations } from './labs/LabStations.js';
 import { Preloader } from './ui/Preloader.js';
 import { initSimVerseAI } from './ui/SimVerseAI.js';
+import { scrapeSimReadings, setSimParam, triggerSimAction } from './ui/SimBridge.js';
 
 // Capture PWA install prompt early (before async 3D asset loading finishes)
 let deferredInstallPrompt = null;
@@ -1325,10 +1326,12 @@ async function bootstrap() {
     requestLiveReadings: () =>
       new Promise((resolve) => {
         if (!isSimEmbedOpen || !activeEmbedIframe?.contentWindow) return resolve(null);
+        const scraped = scrapeSimReadings(activeEmbedIframe);
+        if (scraped) return resolve(scraped);
         const timer = window.setTimeout(() => {
           window.removeEventListener('message', onMsg);
           resolve(null);
-        }, 180);
+        }, 160);
         const onMsg = (e) => {
           if (e.data && e.data.type === 'simverse:state') {
             window.clearTimeout(timer);
@@ -1387,6 +1390,14 @@ async function bootstrap() {
       if ((mode === 'morning' || mode === 'golden') && currentLightingId !== mode) {
         toggleLighting();
       }
+    },
+    onSetSimParam: (paramKey, value) => {
+      if (!isSimEmbedOpen || !activeEmbedIframe) return { ok: false };
+      return setSimParam(activeEmbedIframe, paramKey, value);
+    },
+    onSimAction: (actionName) => {
+      if (!isSimEmbedOpen || !activeEmbedIframe) return { ok: false };
+      return triggerSimAction(activeEmbedIframe, actionName);
     },
   });
 
