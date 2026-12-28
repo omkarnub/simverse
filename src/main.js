@@ -17,6 +17,7 @@ import { buildClassroomFurniture } from './room/ClassroomFurniture.js';
 import { buildLabStations } from './labs/LabStations.js';
 import { Preloader } from './ui/Preloader.js';
 import { initSimVerseAI } from './ui/SimVerseAI.js';
+import { initGuidedMode } from './ui/GuidedMode.js';
 import { scrapeSimReadings, setSimParam, triggerSimAction } from './ui/SimBridge.js';
 import { buildQuizDesk } from './room/QuizDesk.js';
 import { initSimVerseQuiz } from './ui/SimVerseQuiz.js';
@@ -889,11 +890,17 @@ async function bootstrap() {
   let isSimEmbedOpen = false;
   let isSimTransitioning = false;
   let activeEmbedIframe = null;
+  const guidedMode = initGuidedMode({
+    bar: simEmbedOverlay.querySelector('.sim-embed-bar'),
+    host: simEmbedHost,
+    onCheck: (prompt) => simverseAI.askQuestion(prompt),
+  });
   let embedRevealTimer = null;
   let embedCloseTimer = null;
 
   const openSimEmbed = (sim) => {
     if (!sim?.url || !simEmbedOverlay || !simEmbedHost || isSimEmbedOpen || isSimTransitioning) return;
+    guidedMode.setSim(sim);
     window.clearTimeout(embedRevealTimer);
     window.clearTimeout(embedCloseTimer);
     setMenuOpen(false);
@@ -943,6 +950,7 @@ async function bootstrap() {
   };
 
   const closeSimEmbed = () => {
+    guidedMode.setSim(null);
     if (!isSimEmbedOpen && !isSimTransitioning) return;
     window.clearTimeout(embedRevealTimer);
     window.clearTimeout(embedCloseTimer);
