@@ -1,11 +1,11 @@
 import '../styles/simverse-quiz.css';
 import { SIMS } from '../config/sims.js';
-import { QUIZ_BANK } from '../data/quizBank.js';
+import { getClientId } from './clientId.js';
 
 const DEFAULT_WORKER_URL = 'https://simverse-ai.126omkar4024.workers.dev';
 const HISTORY_KEY = 'simverse_quiz_history_v2';
 const SEEN_STEMS_KEY = 'simverse_quiz_seen_v2';
-const QUIZ_FETCH_TIMEOUT_MS = 24000;
+const QUIZ_FETCH_TIMEOUT_MS = 70000;
 const MAX_PIXEL_CELLS = 36000;
 
 const LOAD_SUBTITLES = [
@@ -135,65 +135,6 @@ function sanitizeQuestion(raw, fallbackTopic) {
     topic: String(raw.topic || fallbackTopic || 'Engineering Mechanics').trim(),
     simId: raw.simId || null,
   };
-}
-
-function pickLocalFallbackQuestions(simIds, difficulty, count, excludeQuestions = []) {
-  const excludeSet = new Set(excludeQuestions.map((q) => String(q.question || '').toLowerCase().slice(0, 60)));
-  const activeIds = simIds.length ? simIds : SIMS.map((s) => s.id);
-
-  let pool = [];
-  for (const id of activeIds) {
-    const sim = SIMS.find((s) => s.id === id);
-    const items = (QUIZ_BANK[id] || []).map((q) => ({
-      ...q,
-      simId: id,
-      topic: q.topic || sim?.title || 'Engineering Mechanics',
-    }));
-    pool.push(...items);
-  }
-
-  pool = pool.filter((q) => !excludeSet.has(String(q.question || '').toLowerCase().slice(0, 60)));
-
-  const exactDiff = shuffle(pool.filter((q) => q.difficulty === difficulty));
-  const otherDiff = shuffle(pool.filter((q) => q.difficulty !== difficulty));
-  const combined = [...exactDiff, ...otherDiff];
-
-  const picked = [];
-  const usedIds = new Set();
-  const byLab = new Map();
-  for (const id of activeIds) byLab.set(id, []);
-  for (const q of combined) {
-    if (byLab.has(q.simId)) byLab.get(q.simId).push(q);
-  }
-
-  let added = true;
-  while (picked.length < count && added) {
-    added = false;
-    for (const id of activeIds) {
-      if (picked.length >= count) break;
-      const bucket = byLab.get(id);
-      if (bucket && bucket.length > 0) {
-        const nextQ = bucket.shift();
-        const key = nextQ.id || nextQ.question.slice(0, 60);
-        if (!usedIds.has(key)) {
-          usedIds.add(key);
-          picked.push(randomizeOptionOrder({ ...nextQ, _source: 'local' }));
-          added = true;
-        }
-      }
-    }
-  }
-
-  if (picked.length < count && combined.length > 0) {
-    let idx = 0;
-    while (picked.length < count && idx < combined.length * 3) {
-      const q = combined[idx % combined.length];
-      picked.push(randomizeOptionOrder({ ...q, _source: 'local' }));
-      idx++;
-    }
-  }
-
-  return picked;
 }
 
 /* ============================================================================
@@ -496,7 +437,8 @@ export function initSimVerseQuiz({
   let secondsLeft = 0;
   let activeFetchAbort = null;
   let loadingTimers = [];
-  let lastSourceInfo = { mode: 'ai', aiCount: 0, localCount: 0, model: '', note: '' };
+  let sessionSeq = 0;
+  let lastSourceInfo = { mode: 'ai', aiCount: 0, model: '' };
 
   function getActiveQuestionCount() {
     if (countMode === 'custom') return Math.min(50, Math.max(1, Number(customCount) || 1));
@@ -519,24 +461,15 @@ export function initSimVerseQuiz({
   }
 
   function updateTopBar() {
-    const showBack = view === 'active' || view === 'scorecard' || view === 'history';
+    const showBack = view === 'active' || view === 'scorecard' || view === 'history' || view === 'error';
     backBtn.style.display = showBack ? '' : 'none';
 
     if (view === 'active' || view === 'scorecard') {
-      const { mode, aiCount, localCount, model, note } = lastSourceInfo;
+      const { aiCount, model } = lastSourceInfo;
       sourcePillEl.style.display = 'inline-flex';
-      sourcePillEl.className = `svq-source-pill ${mode === 'ai' ? 'is-ai' : mode === 'hybrid' ? 'is-hybrid' : 'is-local'}`;
-      const label =
-        mode === 'ai'
-          ? `AI QUESTIONS (${aiCount})`
-          : mode === 'hybrid'
-            ? `AI ${aiCount} + LOCAL ${localCount}`
-            : `LOCAL BANK (${localCount})`;
-      sourcePillEl.innerHTML = `<span class="svq-source-dot" aria-hidden="true"></span><span>${label}</span>`;
-      sourcePillEl.title =
-        mode === 'ai'
-          ? `Freshly generated via ${model || 'Gemini AI'}`
-          : note || 'Emergency local bank fallback';
+      sourcePillEl.className = 'svq-source-pill is-ai';
+      sourcePillEl.innerHTML = `<span class="svq-source-dot" aria-hidden="true"></span><span>AI QUESTIONS (${aiCount})</span>`;
+      sourcePillEl.title = `Generated and answer-checked by ${model || 'Gemini'}`;
     } else {
       sourcePillEl.style.display = 'none';
     }
@@ -779,7 +712,7 @@ export function initSimVerseQuiz({
   }
 
   /* ==========================================================================
-   * 2. FRESH AI QUESTION FETCHER (With Emergency Local Fallback + Debug Source)
+   * 2. FRESH AI QUESTION FETCHER (AI only)
    * ========================================================================== */
   async function fetchFreshQuestions(simIds, difficulty, count) {
     activeFetchAbort?.abort();
@@ -790,9 +723,9 @@ export function initSimVerseQuiz({
     const avoidStems = loadSeenStems().slice(-18);
     const seed = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 
-    let aiQuestions = [];
+    const aiQuestions = [];
     let usedModel = '';
-    let fallbackReason = '';
+    let failure = null;
 
     try {
       const res = await fetch(workerUrl, {
@@ -805,6 +738,7 @@ export function initSimVerseQuiz({
           count,
           avoidStems,
           seed,
+          clientId: getClientId(),
         }),
         signal: controller.signal,
       });
@@ -824,35 +758,53 @@ export function initSimVerseQuiz({
           if (aiQuestions.length >= count) break;
         }
       } else {
-        fallbackReason = data?.error || `HTTP ${res.status}`;
+        failure = { message: data?.error || `The AI request failed (${res.status}).`, retryAfter: Number(data?.retryAfter) || 0 };
       }
     } catch (err) {
-      fallbackReason = err?.name === 'AbortError' ? 'AI request timed out' : String(err?.message || 'Network error');
+      failure = {
+        message: err?.name === 'AbortError' ? 'The AI took too long. Try again or pick fewer questions.' : 'Could not reach the AI. Check your connection.',
+        retryAfter: 0,
+      };
     } finally {
       window.clearTimeout(timeoutId);
       if (activeFetchAbort === controller) activeFetchAbort = null;
     }
 
-    let finalQuestions = aiQuestions.slice();
-    if (finalQuestions.length < count) {
-      const needed = count - finalQuestions.length;
-      const fallback = pickLocalFallbackQuestions(simIds, difficulty, needed, finalQuestions);
-      finalQuestions = [...finalQuestions, ...fallback];
+    if (!aiQuestions.length) {
+      throw Object.assign(new Error(failure?.message || 'The AI returned no usable questions.'), { retryAfter: failure?.retryAfter || 0 });
     }
 
-    const aiCount = finalQuestions.filter((q) => q._source === 'ai').length;
-    const localCount = finalQuestions.length - aiCount;
+    lastSourceInfo = { mode: 'ai', aiCount: aiQuestions.length, model: usedModel };
+    recordSeenStems(aiQuestions);
+    return aiQuestions;
+  }
 
-    lastSourceInfo = {
-      mode: aiCount > 0 && localCount === 0 ? 'ai' : aiCount > 0 ? 'hybrid' : 'local',
-      aiCount,
-      localCount,
-      model: usedModel,
-      note: fallbackReason ? `Fallback reason: ${fallbackReason}` : '',
-    };
-
-    recordSeenStems(finalQuestions);
-    return finalQuestions;
+  function renderError(message, retryAfter) {
+    view = 'error';
+    clearLoadingTimers();
+    updateTopBar();
+    canvasEl.innerHTML = `
+      <div class="svq-stage svq-stage--narrow">
+        <div class="svq-empty-state" role="alert">${escapeHtml(message)}</div>
+        <div class="svq-setup-actions">
+          <button type="button" class="svq-action-btn svq-action-btn--primary" data-error-retry>Try Again</button>
+          <button type="button" class="svq-action-btn" data-error-back>Setup</button>
+        </div>
+      </div>
+    `;
+    const retry = canvasEl.querySelector('[data-error-retry]');
+    retry.addEventListener('click', () => startQuizSession());
+    canvasEl.querySelector('[data-error-back]').addEventListener('click', () => renderSetup());
+    let wait = Math.ceil(retryAfter);
+    if (wait > 0 && wait <= 120) {
+      const tick = () => {
+        retry.disabled = wait > 0;
+        retry.textContent = wait > 0 ? `Try Again (${wait}s)` : 'Try Again';
+        wait -= 1;
+      };
+      tick();
+      loadingTimers.push(window.setInterval(tick, 1000));
+    }
   }
 
   /* ==========================================================================
@@ -908,12 +860,16 @@ export function initSimVerseQuiz({
     loadingTimers.push(subInterval);
 
     const minWait = new Promise((r) => window.setTimeout(r, 620));
-    const [fetched] = await Promise.all([
-      fetchFreshQuestions(simIds, selectedDifficulty, totalCount),
-      minWait,
-    ]);
+    const session = ++sessionSeq;
+    let fetched;
+    try {
+      [fetched] = await Promise.all([fetchFreshQuestions(simIds, selectedDifficulty, totalCount), minWait]);
+    } catch (err) {
+      if (session === sessionSeq && isOpen && view === 'loading') renderError(err.message, err.retryAfter || 0);
+      return;
+    }
 
-    if (!isOpen || view !== 'loading') return;
+    if (session !== sessionSeq || !isOpen || view !== 'loading') return;
     clearLoadingTimers();
 
     if (pctEl) pctEl.textContent = '100%';

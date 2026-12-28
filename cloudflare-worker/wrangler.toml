@@ -7,3 +7,12 @@ compatibility_date = "2026-12-01"
 # GEMINI_MODEL = "gemini-3.8-flash"
 # Optional: lock CORS to your exact custom domain (localhost and *.vercel.app work automatically)
 # ALLOWED_ORIGIN = "https://your-simverse-domain.vercel.app"
+
+# Strict rate limiting (SQLite-backed Durable Object, available on the free plan)
+[[durable_objects.bindings]]
+name = "LIMITER"
+class_name = "RateLimiter"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["RateLimiter"]

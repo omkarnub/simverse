@@ -1,4 +1,5 @@
 import '../styles/simverse-ai.css';
+import { getClientId } from './clientId.js';
 import { createLiveOrbWidget } from './LiveOrbWidget.js';
 import { createGlyphMoundCanvas, animateWordFromGlyphs, GLYPH_FLIGHT_MS } from './GlyphMoundCanvas.js';
 
@@ -783,6 +784,7 @@ export function initSimVerseAI({
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         mode: 'transcribe',
+        clientId: getClientId(),
         audio: { mimeType: mime || 'audio/webm', data: base64 },
       }),
     });
@@ -1392,7 +1394,11 @@ export function initSimVerseAI({
 
   async function sendMessage(rawText, { silentPopup = false } = {}) {
     const text = String(rawText || '').trim();
-    if (!text || isStreaming) return;
+    if (!text) return;
+    if (isStreaming) {
+      inputEl.value = text; // keep it so nothing is silently lost
+      return;
+    }
 
     const now = Date.now();
     if (now - lastSendTs < MIN_SEND_INTERVAL_MS) return;
@@ -1459,7 +1465,9 @@ export function initSimVerseAI({
     let firstTokenSeen = false;
     const controller = new AbortController();
     activeAbort = controller;
-    const timeoutId = window.setTimeout(() => controller.abort(), CLIENT_TIMEOUT_MS);
+    // Idle timeout: restarted on every chunk so long answers are not cut off.
+    let timeoutId = window.setTimeout(() => controller.abort(), CLIENT_TIMEOUT_MS + 10000);
+    const userTurn = history[history.length - 1];
 
     try {
       const res = await fetch(endpoint, {
@@ -1467,8 +1475,9 @@ export function initSimVerseAI({
         headers: { 'Content-Type': 'application/json' },
         signal: controller.signal,
         body: JSON.stringify({
-          messages: history.slice(-10),
+          messages: history.slice(-10).map((m) => ({ role: m.role, text: m.text.slice(0, 4000) })),
           context: ctx,
+          clientId: getClientId(),
         }),
       });
 
@@ -1488,6 +1497,8 @@ export function initSimVerseAI({
       while (true) {
         const { value, done } = await reader.read();
         if (done) break;
+        window.clearTimeout(timeoutId);
+        timeoutId = window.setTimeout(() => controller.abort(), CLIENT_TIMEOUT_MS);
         buffer += decoder.decode(value, { stream: true });
         const lines = buffer.split('\n');
         buffer = lines.pop() || '';
@@ -1501,7 +1512,7 @@ export function initSimVerseAI({
             if (parsed.error) throw new Error(parsed.error);
             if (parsed.text) {
               fullReply += parsed.text;
-              const visibleText = fullReply.replace(ACTION_REGEX, '').trim();
+              const visibleText = fullReply.replace(ACTION_REGEX, '').replace(/\[\[[^\]]*\]?$/, '').trim();
               if (!firstTokenSeen && visibleText) {
                 firstTokenSeen = true;
                 stopThinking?.();
@@ -1553,7 +1564,13 @@ export function initSimVerseAI({
           aiEl.innerHTML = renderSimpleMarkdown('*Stopped.*');
         }
       } else {
-        const local = matchLocalNavIntent(text);
+        // A failed question must not leave an unanswered turn in history.
+        if (history[history.length - 1] === userTurn) {
+          history.pop();
+          saveHistory(history);
+          if (!silentPopup && !inputEl.value) inputEl.value = text;
+        }
+        const local = isShortDirectCmd ? matchLocalNavIntent(text) : null;
         if (local) {
           if (silentPopup) showVoicePill(local.reply, 3600);
           else if (aiEl) aiEl.innerHTML = renderSimpleMarkdown(local.reply);
