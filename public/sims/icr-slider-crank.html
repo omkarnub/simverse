@@ -1164,6 +1164,14 @@
 
     .icr-export-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--space-2); }
     .icr-export-status { font-size: 0.82rem; color: var(--text); min-height: 1.2em; }
+
+    @media print {
+      .icr-topbar, .icr-print-hide, .icr-export-grid, .icr-export-status { display: none !important; }
+      body { background: #fff !important; color: #000 !important; }
+      .icr-view { display: none !important; padding: 0 !important; }
+      #view-calculations { display: block !important; }
+      .icr-card, .icr-accordion-item, .icr-math-box { border-color: #ccc !important; box-shadow: none !important; break-inside: avoid; }
+    }
   </style>
 </head>
 <body>
@@ -1704,6 +1712,9 @@
           <span class="icr-eyebrow">ANALYTICAL VERIFICATION</span>
           <h1 class="icr-h1">Calculations</h1>
           <p class="icr-subtitle">Live KaTeX verification cards dynamically computed from the current simulation state and parameters.</p>
+          <div class="icr-print-hide" style="margin-top: 12px;">
+            <button type="button" class="icr-btn icr-btn-primary" onclick="window.print()">Print / Save PDF Report</button>
+          </div>
           <div class="icr-param-pillbar tabular-nums" id="calc-param-pillbar"></div>
         </div>
 

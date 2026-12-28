@@ -145,7 +145,8 @@ table{width:100%;border-collapse:collapse;font-size:.85rem;font-variant-numeric:
 #opts .chip{display:flex;width:100%;justify-content:space-between;align-items:center;border:0;background:none;color:var(--tx);padding:0}
 #opts .chip:after{content:'';width:44px;height:24px;border-radius:24px;background:radial-gradient(circle at 12px 12px,var(--sf) 9px,transparent 10px) var(--bd2);transition:.3s}
 #opts .chip[aria-pressed=true]:after{background:radial-gradient(circle at 32px 12px,var(--sf) 9px,transparent 10px) var(--tx)}
-html,body{overflow-x:clip}p+p{margin-top:var(--s2)}:root[data-theme=dark]{color-scheme:dark}:root[data-theme=light]{color-scheme:light}</style>
+html,body{overflow-x:clip}p+p{margin-top:var(--s2)}:root[data-theme=dark]{color-scheme:dark}:root[data-theme=light]{color-scheme:light}
+@media print{.top,.print-hide{display:none!important}body{background:#fff!important;color:#000!important}.view{display:none!important;padding:0!important}#v-calc{display:block!important}.card{border-color:#ccc!important;box-shadow:none!important;break-inside:avoid}}</style>
 </head>
 <body>
 <header class="top">
@@ -211,7 +212,7 @@ html,body{overflow-x:clip}p+p{margin-top:var(--s2)}:root[data-theme=dark]{color-
 <section class="view" id="v-calc"><div class="wrap stack calc">
  <div><div class="eye">Analytical Verification</div><h1>Calculations</h1><p style="color:var(--mu);margin-top:var(--s2)">Method of joints, step by step, for the current truss and loads. Positive force is tension.</p></div>
  <div id="cl" class="stack"></div>
- <div class="row" style="justify-content:space-between"><button class="btn" data-go="sim">← Back to Simulation</button><button class="btn" data-go="home">Back to Home</button></div>
+ <div class="row print-hide" style="justify-content:space-between"><button class="btn" data-go="sim">← Back to Simulation</button><button class="btn pri" onclick="window.print()">Print / Save PDF Report</button><button class="btn" data-go="home">Back to Home</button></div>
 </div></section>
 </main>
 <script type="module">
