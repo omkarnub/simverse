@@ -1,8 +1,8 @@
 /* ============================================================================
  * SimVerse Quiz — Full-Screen Frameless Blurred-Classroom Canvas UI
- * Sharp boxy controls, Goride Sans display title, sim-matched sliders,
- * 9 large apparatus SVG multi-select grid + Select All, Friction-style
- * radial pixel dissolve & white loading bar, and AIMascot Ask-AI widget.
+ * Sharp boxy setup controls, Goride Sans title, exact sim InlineSlider
+ * (ASSET 5 from friction.html), borderless large apparatus SVG grid + Select All,
+ * Friction-style radial pixel dissolve & white loading bar, and AIMascot Ask-AI.
  * ============================================================================ */
 
 /* Pause all background HUD animations & transitions while quiz is open */
@@ -27,9 +27,10 @@ body.svq-quiz-open .svai-orb-wrap {
   z-index: 9700;
   display: flex;
   flex-direction: column;
+  height: 100dvh;
   background: rgba(8, 10, 14, 0.42);
-  backdrop-filter: blur(24px) brightness(0.62) saturate(112%);
-  -webkit-backdrop-filter: blur(24px) brightness(0.62) saturate(112%);
+  backdrop-filter: blur(24px) brightness(0.6) saturate(112%);
+  -webkit-backdrop-filter: blur(24px) brightness(0.6) saturate(112%);
   color: #f8fafc;
   font-family: var(--font-sans, 'Inter', -apple-system, BlinkMacSystemFont, sans-serif);
   opacity: 0;
@@ -60,14 +61,14 @@ body.svq-quiz-open .svai-orb-wrap {
   opacity: 0;
 }
 
-/* Minimal floating top bar (Back / Source Debug Pill / Close) */
+/* Minimal floating top bar (Back / Debug AI-Local Pill / Close) */
 .svq-topbar {
   position: relative;
   z-index: 5;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 20px clamp(20px, 4vw, 48px) 8px;
+  padding: max(18px, env(safe-area-inset-top)) clamp(16px, 4vw, 48px) 8px;
   flex-shrink: 0;
 }
 
@@ -79,12 +80,12 @@ body.svq-quiz-open .svai-orb-wrap {
 }
 
 .svq-icon-btn {
-  width: 38px;
-  height: 38px;
+  width: 40px;
+  height: 40px;
   border-radius: 0;
-  border: 1px solid rgba(255, 255, 255, 0.22);
+  border: 1px solid rgba(255, 255, 255, 0.24);
   background: rgba(255, 255, 255, 0.05);
-  color: rgba(255, 255, 255, 0.9);
+  color: rgba(255, 255, 255, 0.92);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -94,12 +95,17 @@ body.svq-quiz-open .svai-orb-wrap {
 
 .svq-icon-btn:hover {
   background: rgba(255, 255, 255, 0.14);
-  border-color: rgba(255, 255, 255, 0.55);
+  border-color: rgba(255, 255, 255, 0.6);
   color: #ffffff;
 }
 
 .svq-icon-btn:active {
   transform: scale(0.94);
+}
+
+.svq-icon-btn:focus-visible {
+  outline: 2px solid #ffffff;
+  outline-offset: 2px;
 }
 
 /* Debug AI / LOCAL source pill */
@@ -108,14 +114,15 @@ body.svq-quiz-open .svai-orb-wrap {
   align-items: center;
   gap: 7px;
   padding: 5px 11px;
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  background: rgba(0, 0, 0, 0.28);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  background: rgba(0, 0, 0, 0.3);
   font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: rgba(255, 255, 255, 0.9);
+  color: rgba(255, 255, 255, 0.92);
+  white-space: nowrap;
 }
 
 .svq-source-dot {
@@ -123,10 +130,11 @@ body.svq-quiz-open .svai-orb-wrap {
   height: 7px;
   border-radius: 50%;
   background: #94a3b8;
+  flex-shrink: 0;
 }
 
 .svq-source-pill.is-ai {
-  border-color: rgba(52, 211, 153, 0.5);
+  border-color: rgba(52, 211, 153, 0.52);
   color: #a7f3d0;
 }
 .svq-source-pill.is-ai .svq-source-dot {
@@ -135,7 +143,7 @@ body.svq-quiz-open .svai-orb-wrap {
 }
 
 .svq-source-pill.is-local {
-  border-color: rgba(251, 191, 36, 0.5);
+  border-color: rgba(251, 191, 36, 0.52);
   color: #fde68a;
 }
 .svq-source-pill.is-local .svq-source-dot {
@@ -144,7 +152,7 @@ body.svq-quiz-open .svai-orb-wrap {
 }
 
 .svq-source-pill.is-hybrid {
-  border-color: rgba(96, 165, 250, 0.5);
+  border-color: rgba(96, 165, 250, 0.52);
   color: #bfdbfe;
 }
 .svq-source-pill.is-hybrid .svq-source-dot {
@@ -158,7 +166,8 @@ body.svq-quiz-open .svai-orb-wrap {
   z-index: 2;
   flex: 1 1 auto;
   overflow-y: auto;
-  padding: 6px clamp(20px, 5vw, 64px) 38px;
+  overflow-x: hidden;
+  padding: 6px clamp(16px, 5vw, 64px) max(36px, env(safe-area-inset-bottom));
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -175,10 +184,10 @@ body.svq-quiz-open .svai-orb-wrap {
 
 .svq-stage {
   width: 100%;
-  max-width: 1020px;
+  max-width: 1080px;
   display: flex;
   flex-direction: column;
-  animation: svq-fade-in 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  animation: svq-fade-in 0.26s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .svq-stage--narrow {
@@ -194,16 +203,16 @@ body.svq-quiz-open .svai-orb-wrap {
  * 1. SETUP SCREEN (Directly on Blurred Classroom)
  * ============================================================================ */
 .svq-hero-title {
-  margin: 0 0 22px;
+  margin: 0 0 clamp(18px, 2.8vw, 28px);
   font-family: var(--font-display, 'Goride Sans', 'Inter', sans-serif);
-  font-size: clamp(2.5rem, 5.2vw, 4.1rem);
+  font-size: clamp(2.4rem, 5.4vw, 4.2rem);
   font-weight: 400;
   letter-spacing: 0.06em;
   line-height: 1;
   text-align: center;
   text-transform: uppercase;
   color: #ffffff;
-  text-shadow: 0 6px 28px rgba(0, 0, 0, 0.35);
+  text-shadow: 0 6px 28px rgba(0, 0, 0, 0.36);
 }
 
 /* Controls stack: sharp boxy rectangles (border-radius: 0) */
@@ -212,8 +221,8 @@ body.svq-quiz-open .svai-orb-wrap {
   flex-wrap: wrap;
   align-items: flex-start;
   justify-content: center;
-  gap: 18px 28px;
-  margin-bottom: 26px;
+  gap: 16px 28px;
+  margin-bottom: 22px;
 }
 
 .svq-control-block {
@@ -221,6 +230,7 @@ body.svq-quiz-open .svai-orb-wrap {
   flex-direction: column;
   align-items: center;
   gap: 8px;
+  max-width: 100%;
 }
 
 .svq-control-label {
@@ -235,25 +245,28 @@ body.svq-quiz-open .svai-orb-wrap {
 /* Plain sharp boxy rectangle toggle bar */
 .svq-box-bar {
   display: inline-flex;
-  border: 1px solid rgba(255, 255, 255, 0.32);
+  border: 1px solid rgba(255, 255, 255, 0.34);
   border-radius: 0;
   background: rgba(0, 0, 0, 0.18);
+  max-width: 100%;
 }
 
 .svq-box-btn {
-  padding: 9px 16px;
+  padding: 10px 16px;
+  min-height: 40px;
   border: none;
   border-right: 1px solid rgba(255, 255, 255, 0.22);
   border-radius: 0;
   background: transparent;
-  color: rgba(255, 255, 255, 0.8);
+  color: rgba(255, 255, 255, 0.82);
   font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
   font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   cursor: pointer;
-  transition: background 0.16s ease, color 0.16s ease;
+  white-space: nowrap;
+  transition: background 0.15s ease, color 0.15s ease;
 }
 
 .svq-box-btn:last-child {
@@ -271,24 +284,40 @@ body.svq-quiz-open .svai-orb-wrap {
   font-weight: 700;
 }
 
-/* Sim-matched expandable sliders for Custom Count & Timer */
+.svq-box-btn:focus-visible {
+  outline: 2px solid #ffffff;
+  outline-offset: -2px;
+}
+
+/* ============================================================================
+ * EXACT SIM SLIDER — ASSET 5 Slide-Only Mistouch-Proof InlineSlider
+ * Ported directly from public/sims/friction.html
+ * ============================================================================ */
 .svq-sliders-tray {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 18px 28px;
-  margin: -10px 0 24px;
+  gap: 14px 24px;
+  margin: -6px 0 24px;
 }
 
 .svq-sliders-tray:empty {
   display: none;
 }
 
-.svq-sim-slider-box {
-  width: min(320px, 100%);
-  padding: 12px 16px 14px;
+.svq-inline-slider {
+  position: relative;
+  height: 44px;
+  width: min(330px, 100%);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.07);
   border: 1px solid rgba(255, 255, 255, 0.24);
-  background: rgba(0, 0, 0, 0.22);
+  overflow: hidden;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: ew-resize;
+  transition: border-color 180ms ease, background 180ms ease;
   animation: svq-slide-down 0.22s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
@@ -297,224 +326,275 @@ body.svq-quiz-open .svai-orb-wrap {
   to { opacity: 1; transform: translateY(0); }
 }
 
-.svq-slider-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  margin-bottom: 10px;
+.svq-inline-slider:hover {
+  border-color: rgba(255, 255, 255, 0.42);
 }
 
-.svq-slider-title {
-  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: rgba(255, 255, 255, 0.72);
-}
-
-.svq-slider-val {
-  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
-  font-size: 13px;
-  font-weight: 700;
-  color: #ffffff;
-  font-variant-numeric: tabular-nums;
-}
-
-.svq-slider-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.svq-step-btn {
-  width: 28px;
-  height: 28px;
-  border: 1px solid rgba(255, 255, 255, 0.28);
-  border-radius: 0;
-  background: rgba(255, 255, 255, 0.06);
-  color: #ffffff;
-  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
-  font-size: 15px;
-  line-height: 1;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  flex-shrink: 0;
-  transition: background 0.14s ease, border-color 0.14s ease;
-}
-
-.svq-step-btn:hover {
-  background: rgba(255, 255, 255, 0.18);
+.svq-inline-slider.is-sliding {
   border-color: #ffffff;
+  background: rgba(255, 255, 255, 0.1);
 }
 
-/* Exact range slider styling from the other sims (friction.html) */
-.svq-range {
-  -webkit-appearance: none;
-  appearance: none;
-  width: 100%;
-  height: 8px;
-  background: linear-gradient(
-    to right,
-    #ffffff 0%,
-    #ffffff var(--slider-fill, 50%),
-    rgba(255, 255, 255, 0.16) var(--slider-fill, 50%),
-    rgba(255, 255, 255, 0.16) 100%
-  );
-  border-radius: 4px;
-  outline: none;
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  cursor: grab;
-  touch-action: none;
+.svq-inline-slider:focus-visible {
+  outline: 2px solid #ffffff;
+  outline-offset: 2px;
 }
 
-.svq-range:active {
-  cursor: grabbing;
+.svq-inline-slider-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--pct, 50%);
+  background: rgba(255, 255, 255, 0.22);
+  pointer-events: none;
 }
 
-.svq-range::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  width: 20px;
-  height: 20px;
-  background: #ffffff;
+.svq-inline-slider-ticks {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 12px;
+  pointer-events: none;
+}
+
+.svq-inline-slider-ticks span {
+  width: 3px;
+  height: 3px;
   border-radius: 50%;
-  border: 2px solid #0b0d12;
-  box-shadow: 0 0 12px rgba(255, 255, 255, 0.45);
-  cursor: grab;
-  transition: transform 0.14s ease, box-shadow 0.14s ease;
+  background: rgba(255, 255, 255, 0.45);
+  opacity: 0.48;
 }
 
-.svq-range::-webkit-slider-thumb:hover,
-.svq-range::-webkit-slider-thumb:active {
-  transform: scale(1.12);
-  box-shadow: 0 0 18px rgba(255, 255, 255, 0.7);
+.svq-inline-slider-meta {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 14px;
+  pointer-events: none;
+  z-index: 2;
 }
 
-.svq-range::-moz-range-thumb {
-  width: 20px;
-  height: 20px;
-  background: #ffffff;
+.svq-inline-slider-label {
+  font-size: 0.85rem;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.92);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.svq-inline-slider-val {
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 0.85rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: #ffffff;
+  white-space: nowrap;
+  margin-left: 8px;
+  flex-shrink: 0;
+}
+
+.svq-inline-slider-thumb {
+  position: absolute;
+  top: 8px;
+  bottom: 8px;
+  left: calc(8px + (100% - 16px) * var(--ratio, 0.5));
+  width: 4px;
+  transform: translateX(-50%);
+  pointer-events: none;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.svq-inline-slider-thumb .thumb-dot {
+  width: 4px;
+  height: 4px;
   border-radius: 50%;
-  border: 2px solid #0b0d12;
-  box-shadow: 0 0 12px rgba(255, 255, 255, 0.45);
-  cursor: grab;
+  background: #ffffff;
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* Experiment Multi-Select Grid (9 experiments + Select All tile = 10 tiles, 5x2 on desktop) */
+.svq-inline-slider-thumb .thumb-stem {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  background: #ffffff;
+  transition: opacity 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.svq-inline-slider.is-parted .svq-inline-slider-thumb .thumb-stem {
+  opacity: 0;
+}
+
+.svq-inline-slider.is-parted .svq-inline-slider-thumb .thumb-dot-top {
+  transform: translateY(-2px);
+}
+
+.svq-inline-slider.is-parted .svq-inline-slider-thumb .thumb-dot-bot {
+  transform: translateY(2px);
+}
+
+/* ============================================================================
+ * BORDERLESS BIGGER EXPERIMENT GRID (9 Experiments + Select All = 10 items)
+ * Zero boxes, zero borders — clean spacious apparatus silhouettes on canvas
+ * ============================================================================ */
 .svq-exp-header {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  margin-bottom: 12px;
+  justify-content: center;
+  margin-bottom: 18px;
 }
 
 .svq-exp-hint {
   font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
   font-size: 11px;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.16em;
   text-transform: uppercase;
-  color: rgba(255, 255, 255, 0.65);
+  color: rgba(255, 255, 255, 0.68);
 }
 
 .svq-exp-grid {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 12px;
-  margin-bottom: 28px;
+  gap: 26px 20px;
+  margin-bottom: 34px;
+  align-items: start;
 }
 
-.svq-exp-tile {
+.svq-exp-item {
   position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 10px;
-  min-height: 130px;
-  padding: 16px 12px 14px;
-  border: 1px solid rgba(255, 255, 255, 0.18);
+  justify-content: flex-start;
+  gap: 12px;
+  padding: 10px 8px 12px;
+  border: none;
   border-radius: 0;
-  background: rgba(255, 255, 255, 0.04);
-  color: rgba(255, 255, 255, 0.78);
+  background: transparent;
+  color: rgba(255, 255, 255, 0.92);
   text-align: center;
   cursor: pointer;
-  transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease, transform 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+  opacity: 0.44;
+  transform: scale(0.96);
+  transition: opacity 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.svq-exp-tile:hover {
-  background: rgba(255, 255, 255, 0.1);
-  border-color: rgba(255, 255, 255, 0.5);
+.svq-exp-item:hover {
+  opacity: 0.88;
+  transform: translateY(-4px) scale(1.03);
+}
+
+.svq-exp-item:active {
+  transform: scale(0.95);
+}
+
+.svq-exp-item:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.85);
+  outline-offset: 4px;
+}
+
+.svq-exp-item.is-selected {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.svq-exp-item.is-selected:hover {
+  transform: translateY(-4px) scale(1.04);
+}
+
+.svq-exp-svg-wrap {
+  position: relative;
+  width: 78px;
+  height: 78px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   color: #ffffff;
-  transform: translateY(-2px);
+  transition: filter 0.22s ease, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.svq-exp-tile:active {
-  transform: scale(0.97);
+.svq-exp-svg-wrap svg {
+  width: 72px;
+  height: 72px;
+  display: block;
 }
 
-.svq-exp-tile.is-selected {
-  background: rgba(255, 255, 255, 0.16);
-  border-color: #ffffff;
-  color: #ffffff;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.45);
+.svq-exp-item.is-selected .svq-exp-svg-wrap {
+  filter: drop-shadow(0 0 18px rgba(255, 255, 255, 0.34));
 }
 
 .svq-exp-check {
   position: absolute;
-  top: 8px;
-  right: 8px;
-  width: 18px;
-  height: 18px;
-  border: 1px solid rgba(255, 255, 255, 0.3);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 11px;
-  font-weight: 700;
-  color: transparent;
-  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
-}
-
-.svq-exp-tile.is-selected .svq-exp-check {
+  top: -2px;
+  right: -4px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
   background: #ffffff;
-  border-color: #ffffff;
   color: #09090b;
-}
-
-.svq-exp-svg {
-  width: 52px;
-  height: 52px;
+  font-size: 11px;
+  font-weight: 800;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: rgba(255, 255, 255, 0.85);
-  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), color 0.18s ease;
+  opacity: 0;
+  transform: scale(0.5);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45);
+  transition: opacity 0.18s ease, transform 0.22s cubic-bezier(0.22, 1.4, 0.36, 1);
 }
 
-.svq-exp-tile.is-selected .svq-exp-svg,
-.svq-exp-tile:hover .svq-exp-svg {
-  color: #ffffff;
-  transform: scale(1.06);
+.svq-exp-item.is-selected .svq-exp-check {
+  opacity: 1;
+  transform: scale(1);
 }
 
 .svq-exp-name {
-  font-size: 12.5px;
-  font-weight: 600;
-  line-height: 1.28;
+  position: relative;
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1.3;
   letter-spacing: -0.005em;
+  color: rgba(255, 255, 255, 0.92);
+  padding-bottom: 6px;
+  max-width: 170px;
 }
 
-.svq-exp-tile--all {
-  border-style: dashed;
-  border-color: rgba(255, 255, 255, 0.36);
-  background: rgba(255, 255, 255, 0.03);
+.svq-exp-name::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: 0;
+  height: 2px;
+  background: #ffffff;
+  transform: translateX(-50%);
+  transition: width 0.22s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.svq-exp-tile--all.is-selected {
-  border-style: solid;
-  background: rgba(255, 255, 255, 0.2);
+.svq-exp-item.is-selected .svq-exp-name {
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.svq-exp-item.is-selected .svq-exp-name::after {
+  width: 28px;
+}
+
+.svq-exp-item--all {
+  opacity: 0.72;
+}
+
+.svq-exp-item--all.is-selected {
+  opacity: 1;
 }
 
 /* Bottom 2-Button Action Row (Check Old Scores + Start) */
@@ -528,6 +608,7 @@ body.svq-quiz-open .svai-orb-wrap {
 
 .svq-action-btn {
   min-width: 196px;
+  min-height: 46px;
   padding: 13px 26px;
   border-radius: 0;
   border: 1px solid rgba(255, 255, 255, 0.36);
@@ -553,6 +634,11 @@ body.svq-quiz-open .svai-orb-wrap {
 
 .svq-action-btn:active:not(:disabled) {
   transform: scale(0.97);
+}
+
+.svq-action-btn:focus-visible {
+  outline: 2px solid #ffffff;
+  outline-offset: 2px;
 }
 
 .svq-action-btn--primary {
@@ -582,7 +668,7 @@ body.svq-quiz-open .svai-orb-wrap {
   gap: 14px;
   width: min(520px, 100%);
   margin: auto;
-  padding: 34px 12px;
+  padding: 34px 8px;
 }
 
 .svq-load-top {
@@ -622,7 +708,7 @@ body.svq-quiz-open .svai-orb-wrap {
 .svq-load-sub {
   margin: 2px 0 0;
   font-size: 14px;
-  color: rgba(255, 255, 255, 0.78);
+  color: rgba(255, 255, 255, 0.8);
   min-height: 1.5em;
   transition: opacity 0.2s ease, transform 0.2s ease;
 }
@@ -648,6 +734,7 @@ body.svq-quiz-open .svai-orb-wrap {
   display: flex;
   align-items: center;
   gap: 18px;
+  flex-wrap: wrap;
 }
 
 .svq-active-stats strong {
@@ -656,8 +743,8 @@ body.svq-quiz-open .svai-orb-wrap {
 }
 
 .svq-timer-readout {
-  padding: 3px 9px;
-  border: 1px solid rgba(255, 255, 255, 0.28);
+  padding: 4px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.3);
   color: #ffffff;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
@@ -678,7 +765,7 @@ body.svq-quiz-open .svai-orb-wrap {
   width: 100%;
   height: 2px;
   background: rgba(255, 255, 255, 0.18);
-  margin-bottom: 28px;
+  margin-bottom: 26px;
   overflow: hidden;
 }
 
@@ -691,7 +778,7 @@ body.svq-quiz-open .svai-orb-wrap {
   transition: transform 0.36s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* Frameless question + options region (NO box/border/background!) with local pixel canvas */
+/* Frameless question + options region (NO separate box!) with local pixel canvas */
 .svq-q-region {
   position: relative;
   overflow: hidden;
@@ -721,7 +808,7 @@ body.svq-quiz-open .svai-orb-wrap {
   font-size: 11px;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: rgba(255, 255, 255, 0.72);
+  color: rgba(255, 255, 255, 0.75);
   border: 1px solid rgba(255, 255, 255, 0.24);
   padding: 4px 10px;
 }
@@ -735,7 +822,7 @@ body.svq-quiz-open .svai-orb-wrap {
 
 .svq-q-text {
   margin: 0 0 24px;
-  font-size: clamp(1.22rem, 2.3vw, 1.56rem);
+  font-size: clamp(1.16rem, 2.3vw, 1.56rem);
   font-weight: 500;
   line-height: 1.5;
   color: #ffffff;
@@ -754,10 +841,11 @@ body.svq-quiz-open .svai-orb-wrap {
   align-items: center;
   gap: 14px;
   width: 100%;
-  padding: 15px 18px;
+  min-height: 52px;
+  padding: 14px 18px;
   border: 1px solid rgba(255, 255, 255, 0.24);
   border-radius: 0;
-  background: rgba(0, 0, 0, 0.16);
+  background: rgba(0, 0, 0, 0.18);
   color: rgba(255, 255, 255, 0.94);
   text-align: left;
   font-size: 15px;
@@ -777,6 +865,11 @@ body.svq-quiz-open .svai-orb-wrap {
 
 .svq-opt:active:not(:disabled) {
   transform: scale(0.985);
+}
+
+.svq-opt:focus-visible {
+  outline: 2px solid #ffffff;
+  outline-offset: 2px;
 }
 
 .svq-opt:disabled {
@@ -910,7 +1003,7 @@ body.svq-quiz-open .svai-orb-wrap {
 
 .svq-score-big {
   font-family: var(--font-display, 'Goride Sans', 'Inter', sans-serif);
-  font-size: clamp(3rem, 7vw, 4.6rem);
+  font-size: clamp(2.8rem, 7vw, 4.6rem);
   line-height: 1;
   color: #ffffff;
   margin: 0 0 10px;
@@ -950,8 +1043,9 @@ body.svq-quiz-open .svai-orb-wrap {
 
 .svq-askai-wrap {
   display: inline-flex;
-  align-items: center;
+  align-items: stretch;
   gap: 8px;
+  max-width: 100%;
 }
 
 .svq-askai-btn {
@@ -959,6 +1053,7 @@ body.svq-quiz-open .svai-orb-wrap {
   align-items: center;
   gap: 12px;
   padding: 8px 18px 8px 10px;
+  min-height: 52px;
   border: 1px solid rgba(255, 255, 255, 0.55);
   border-radius: 0;
   background: rgba(255, 255, 255, 0.12);
@@ -1042,7 +1137,7 @@ body.svq-quiz-open .svai-orb-wrap {
 
 .svq-askai-copy-btn {
   width: 46px;
-  height: 52px;
+  min-height: 52px;
   border: 1px solid rgba(255, 255, 255, 0.28);
   border-radius: 0;
   background: rgba(0, 0, 0, 0.22);
@@ -1051,6 +1146,7 @@ body.svq-quiz-open .svai-orb-wrap {
   align-items: center;
   justify-content: center;
   cursor: pointer;
+  flex-shrink: 0;
   transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
 }
 
@@ -1148,7 +1244,7 @@ body.svq-quiz-open .svai-orb-wrap {
   margin: 0;
   font-size: 13px;
   line-height: 1.55;
-  color: rgba(255, 255, 255, 0.74);
+  color: rgba(255, 255, 255, 0.76);
 }
 
 /* ============================================================================
@@ -1208,37 +1304,94 @@ body.svq-quiz-open .svai-orb-wrap {
 }
 
 /* ============================================================================
- * Responsive
+ * Responsive Optimization Across All Screen Sizes (320px -> 2560px)
  * ============================================================================ */
-@media (max-width: 900px) {
+@media (max-width: 1024px) {
   .svq-exp-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 22px 16px;
   }
 }
 
-@media (max-width: 600px) {
+@media (max-width: 768px) {
+  .svq-exp-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 20px 14px;
+  }
+  .svq-exp-svg-wrap {
+    width: 68px;
+    height: 68px;
+  }
+  .svq-exp-svg-wrap svg {
+    width: 62px;
+    height: 62px;
+  }
+  .svq-q-kbd {
+    display: none;
+  }
+}
+
+@media (max-width: 540px) {
   .svq-topbar {
-    padding: 14px 16px 6px;
+    padding: max(12px, env(safe-area-inset-top)) 14px 6px;
   }
   .svq-canvas {
-    padding: 6px 16px 28px;
+    padding: 4px 14px max(28px, env(safe-area-inset-bottom));
   }
-  .svq-exp-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
-  }
-  .svq-exp-tile {
-    min-height: 112px;
-    padding: 12px 10px;
+  .svq-controls-wrap {
+    gap: 14px 16px;
   }
   .svq-box-btn {
     padding: 8px 11px;
     font-size: 11px;
   }
-  .svq-q-kbd {
-    display: none;
+  .svq-exp-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px 12px;
+  }
+  .svq-exp-svg-wrap {
+    width: 62px;
+    height: 62px;
+  }
+  .svq-exp-svg-wrap svg {
+    width: 56px;
+    height: 56px;
+  }
+  .svq-exp-name {
+    font-size: 12.5px;
+  }
+  .svq-opt {
+    padding: 13px 14px;
+    font-size: 14px;
+    gap: 10px;
   }
   .svq-action-btn {
     width: 100%;
+    min-width: 0;
+  }
+  .svq-askai-wrap {
+    width: 100%;
+  }
+  .svq-askai-btn {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+}
+
+@media (max-width: 380px) {
+  .svq-box-btn {
+    padding: 8px 8px;
+    font-size: 10.5px;
+    letter-spacing: 0.04em;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .svq-stage,
+  .svq-inline-slider,
+  .svq-feedback,
+  .svq-mascot,
+  .svq-timer-readout.is-urgent {
+    animation: none !important;
   }
 }

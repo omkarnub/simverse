@@ -11,16 +11,13 @@
   pointer-events: none;
   opacity: 0;
   visibility: hidden;
-  transform: translateY(12px);
-  transition: opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1),
-    transform 0.45s cubic-bezier(0.22, 1, 0.36, 1),
-    visibility 0.45s ease;
+  transition: opacity 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+    visibility 0.42s ease;
 }
 
 .svai-root.is-ready {
   opacity: 1;
   visibility: visible;
-  transform: translateY(0);
 }
 
 .svai-root * {
@@ -898,13 +895,17 @@
 @media (max-width: 640px) {
   .svai-root {
     right: 14px;
-    bottom: 14px;
+    bottom: max(14px, env(safe-area-inset-bottom));
   }
   .svai-panel {
+    left: 12px;
     right: 12px;
-    bottom: 12px;
-    width: calc(100vw - 24px);
-    height: 70vh;
+    bottom: max(12px, env(safe-area-inset-bottom));
+    width: auto;
+    max-width: none;
+    height: min(74dvh, calc(100dvh - 24px));
+    max-height: calc(100dvh - 24px);
+    transform-origin: center bottom;
   }
   .svai-orb-hint {
     display: none;
@@ -967,8 +968,16 @@
 @media (max-width: 640px) {
   .svai-panel.is-fullscreen {
     inset: 0;
+    left: 0;
     right: 0;
+    top: 0;
     bottom: 0;
+    width: 100vw;
+    height: 100dvh;
+    max-width: none;
+    max-height: none;
     border-radius: 0;
+    padding-top: env(safe-area-inset-top);
+    padding-bottom: env(safe-area-inset-bottom);
   }
 }

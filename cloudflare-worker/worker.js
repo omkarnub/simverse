@@ -592,7 +592,7 @@ export default {
       .filter((m) => m && typeof m.text === 'string' && m.text.trim().length > 0)
       .map((m) => ({
         role: m.role === 'model' ? 'model' : 'user',
-        parts: [{ text: m.text.trim().slice(0, 1600) }],
+        parts: [{ text: m.text.trim().slice(0, 3800) }],
       }));
 
     if (trimmed.length === 0) {
