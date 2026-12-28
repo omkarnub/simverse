@@ -18,6 +18,8 @@ import { buildLabStations } from './labs/LabStations.js';
 import { Preloader } from './ui/Preloader.js';
 import { initSimVerseAI } from './ui/SimVerseAI.js';
 import { scrapeSimReadings, setSimParam, triggerSimAction } from './ui/SimBridge.js';
+import { buildQuizDesk } from './room/QuizDesk.js';
+import { initSimVerseQuiz } from './ui/SimVerseQuiz.js';
 
 // Capture PWA install prompt early (before async 3D asset loading finishes)
 let deferredInstallPrompt = null;
@@ -282,6 +284,7 @@ async function bootstrap() {
   const rateInline = document.getElementById('rate-inline');
   const rateStars = Array.from(document.querySelectorAll('.rate-star[data-star]'));
   const rateStatus = document.getElementById('rate-status');
+  const menuQuizLink = document.getElementById('menu-quiz-link');
   const menuContributorsLink = document.getElementById('menu-contributors-link');
   const menuInstallLink = document.getElementById('menu-install-link');
   const menuInstallHint = document.getElementById('menu-install-hint');
@@ -603,6 +606,7 @@ async function bootstrap() {
   const stationCaption = document.getElementById('station-caption');
   const stationFormula = document.getElementById('station-formula');
   const stationLaunchBtn = document.getElementById('station-launch-btn');
+  const stationQuizBtn = document.getElementById('station-quiz-btn');
   const stationBackBtn = document.getElementById('station-back-btn');
 
   let captionRevealed = false;
@@ -621,6 +625,7 @@ async function bootstrap() {
     if (stop.id === 'aisle') return `${num} / ${tot} · AISLE`;
     if (stop.id === 'board') return `${num} / ${tot} · BOARD`;
     if (stop.id === 'register') return `${num} / ${tot} · REGISTER`;
+    if (stop.id === 'quiz') return `${num} / ${tot} · QUIZ DESK`;
     if (stop.id === 'finale') return `${num} / ${tot} · FINALE`;
     const tableNum = String(idx - 3).padStart(2, '0');
     return `${num} / ${tot} · TABLE ${tableNum}`;
@@ -647,7 +652,11 @@ async function bootstrap() {
       if (stationFormula) stationFormula.textContent = sim.formula;
       if (stationLaunchBtn) {
         stationLaunchBtn.dataset.simId = sim.id;
-        if (sim.url) {
+        if (sim.id === 'quiz-desk') {
+          stationLaunchBtn.textContent = 'Start Quiz ↗';
+          stationLaunchBtn.classList.remove('is-disabled');
+          stationLaunchBtn.setAttribute('aria-disabled', 'false');
+        } else if (sim.url) {
           stationLaunchBtn.textContent = 'Open Lab';
           stationLaunchBtn.classList.remove('is-disabled');
           stationLaunchBtn.setAttribute('aria-disabled', 'false');
@@ -656,6 +665,9 @@ async function bootstrap() {
           stationLaunchBtn.classList.add('is-disabled');
           stationLaunchBtn.setAttribute('aria-disabled', 'true');
         }
+      }
+      if (stationQuizBtn) {
+        stationQuizBtn.style.display = sim.id === 'quiz-desk' ? 'none' : '';
       }
       stationBar?.classList.add('is-visible');
       stationBar?.setAttribute('aria-hidden', 'false');
@@ -716,7 +728,7 @@ async function bootstrap() {
         return true;
       }
       const idx = cameraController.currentStopIndex;
-      if (idx >= 4 && idx <= 12) {
+      if (idx >= 4 && idx <= 13) {
         e.preventDefault();
         setRegisterSelection(-1);
         cameraController.flyToRailStop(REGISTER_HOLD_CENTER_T, 1.3);
@@ -819,6 +831,11 @@ async function bootstrap() {
       !cameraController.isViewingNoticeBoard &&
       !isSimEmbedOpen
     ) {
+      if (displayedStationId === 'quiz-desk') {
+        e.preventDefault();
+        simverseQuiz?.openPicker();
+        return true;
+      }
       const activeSim = SIMS.find((s) => s.id === displayedStationId);
       if (activeSim?.url) {
         e.preventDefault();
@@ -931,11 +948,38 @@ async function bootstrap() {
     }
   });
 
+  let isQuizOpen = false;
+  let simverseQuiz = null;
+
   stationLaunchBtn?.addEventListener('click', (e) => {
     e.preventDefault();
     const simId = stationLaunchBtn.dataset.simId;
+    if (simId === 'quiz-desk') {
+      simverseQuiz?.openPicker();
+      return;
+    }
     const sim = SIMS.find((s) => s.id === simId);
     if (sim?.url) openSimEmbed(sim);
+  });
+
+  stationQuizBtn?.addEventListener('click', (e) => {
+    e.preventDefault();
+    if (displayedStationId && displayedStationId !== 'quiz-desk') {
+      simverseQuiz?.openForLab(displayedStationId);
+    } else {
+      simverseQuiz?.openPicker();
+    }
+  });
+
+  menuQuizLink?.addEventListener('click', (e) => {
+    e.preventDefault();
+    setMenuOpen(false);
+    setCreditsOpen(false);
+    const quizStopIdx = CINEMA_STOPS.findIndex((s) => s.id === 'quiz');
+    if (quizStopIdx >= 0) {
+      cameraController.goToStopIndex?.(quizStopIdx, 1.15);
+    }
+    simverseQuiz?.openPicker();
   });
 
   stationBackBtn?.addEventListener('click', (e) => {
@@ -1007,7 +1051,7 @@ async function bootstrap() {
 
   function tick(now) {
     requestAnimationFrame(tick);
-    if (document.hidden || isSimEmbedOpen) {
+    if (document.hidden || isSimEmbedOpen || isQuizOpen) {
       lastTs = now;
       return;
     }
@@ -1085,9 +1129,11 @@ async function bootstrap() {
 
     updateMobileIndex(cameraController.getRailProgress());
 
-    // Act 3 (0.465 -> 0.91): Display right-side experiment typography beside the active 3D model
+    // Act 3 (0.46 -> 0.96): Display right-side typography beside the active 3D model or Quiz Desk
+    const quizRailStop = CINEMA_STOPS.find((s) => s.id === 'quiz');
     let activeStop = null;
-    if (!cameraController.isAnimating && railProgress >= 0.46 && railProgress <= 0.91) {
+    let isAtQuizStop = false;
+    if (!cameraController.isAnimating && railProgress >= 0.46 && railProgress <= 0.96) {
       let bestDist = 0.025;
       for (const stop of TABLE_TOUR_STOPS) {
         const d = Math.abs(railProgress - stop.t);
@@ -1096,8 +1142,22 @@ async function bootstrap() {
           activeStop = stop;
         }
       }
+      if (!activeStop && quizRailStop && Math.abs(railProgress - quizRailStop.t) < 0.025) {
+        isAtQuizStop = true;
+      }
     }
-    updateStationBarUI(activeStop ? activeStop.sim : null);
+    const quizDeskStation = isAtQuizStop
+      ? {
+          id: 'quiz-desk',
+          tableLabel: 'VIVA & QUIZ DESK',
+          co: 'ALL 9 LABS',
+          unit: 'PRACTICE & VIVA',
+          title: 'Engineering Mechanics Quiz',
+          caption: 'Fresh conceptual, viva, and numerical questions across every lab station.',
+          formula: 'Easy · Medium · Hard  |  5 or 10 Questions',
+        }
+      : null;
+    updateStationBarUI(activeStop ? activeStop.sim : quizDeskStation);
     lightingRig.updateTableStudioLight(activeStop ? activeStop.sim : null, dt);
 
     if (currentQualityId === 'high') {
@@ -1131,10 +1191,12 @@ async function bootstrap() {
   const raycaster = new THREE.Raycaster();
   const pointerNdc = new THREE.Vector2();
   const registerMeshes = teacherRegister ? teacherRegister.getInteractiveMeshes() : [];
+  const quizDesk = buildQuizDesk(engine.scene);
   const interactTargets = [
     ...registerMeshes,
     ...(clockHitMesh ? [clockHitMesh] : []),
     ...(contributorsBoardMesh ? [contributorsBoardMesh] : []),
+    ...(quizDesk?.hitMesh ? [quizDesk.hitMesh] : []),
     ...labStations.interactables.map((entry) => entry.hitMesh),
   ];
 
@@ -1182,6 +1244,25 @@ async function bootstrap() {
       setMenuOpen(false);
       setCreditsOpen(false);
       cameraController.flyToNoticeBoard(1.25);
+      return;
+    }
+
+    // 2c. Click 3D Viva & Quiz Desk -> fly to it, or open Quiz modal if already focused
+    if (hitObj.userData?.interaction === 'quiz-desk') {
+      const isAlreadyAtQuiz =
+        displayedStationId === 'quiz-desk' &&
+        !cameraController.isAnimating &&
+        !cameraController.isViewingNoticeBoard;
+      if (isAlreadyAtQuiz) {
+        simverseQuiz?.openPicker();
+      } else {
+        const quizStopIdx = CINEMA_STOPS.findIndex((s) => s.id === 'quiz');
+        if (quizStopIdx >= 0) {
+          cameraController.goToStopIndex?.(quizStopIdx, 1.2);
+        } else {
+          simverseQuiz?.openPicker();
+        }
+      }
       return;
     }
 
@@ -1242,6 +1323,12 @@ async function bootstrap() {
       if (hits.length && hits[0].object.userData?.interaction === 'contributors-board') {
         canvas.style.cursor = 'pointer';
         canvas.title = 'Click notice board: View Contributors';
+        return;
+      }
+
+      if (hits.length && hits[0].object.userData?.interaction === 'quiz-desk') {
+        canvas.style.cursor = 'pointer';
+        canvas.title = 'Click Viva & Quiz Desk: Start Mechanics Quiz';
         return;
       }
 
@@ -1398,6 +1485,19 @@ async function bootstrap() {
     onSimAction: (actionName) => {
       if (!isSimEmbedOpen || !activeEmbedIframe) return { ok: false };
       return triggerSimAction(activeEmbedIframe, actionName);
+    },
+  });
+
+  simverseQuiz = initSimVerseQuiz({
+    onJumpToLab: (simId) => {
+      if (simId && simId !== 'mixed') flyToExperimentById(simId);
+    },
+    onAskAI: (prompt) => {
+      simverseAI.askQuestion(prompt);
+    },
+    onOpenChange: (open) => {
+      isQuizOpen = open;
+      cameraController.setRailLocked(open || isSimEmbedOpen);
     },
   });
 

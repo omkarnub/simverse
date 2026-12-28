@@ -72,6 +72,7 @@ export const CINEMA_STOPS = [
     fov,
     duration: 1.12,
   })),
+  { id: 'quiz',       t: 0.935, pos: [2.64, 1.008, 1.52], target: [2.14, 0.838,  0.78], fov: 41.5, duration: 1.15 },
   { id: 'finale',     t: 1.00,  pos: [0.00, 1.50,  3.75], target: [0.00, 1.24, -3.35], fov: 45.0, duration: 1.35 },
 ];
 

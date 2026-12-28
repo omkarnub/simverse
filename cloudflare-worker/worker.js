@@ -105,13 +105,15 @@ const RATE_LIMIT_MIN = 12;
 const RATE_LIMIT_HOUR = 80;
 const TRANSCRIBE_LIMIT_MIN = 45;
 const TRANSCRIBE_LIMIT_HOUR = 300;
+const QUIZ_LIMIT_MIN = 20;
+const QUIZ_LIMIT_HOUR = 120;
 const UPSTREAM_TIMEOUT_MS = 18000;
 const ipBuckets = new Map();
 
 function checkRateLimit(ip, kind = 'chat') {
   const key = `${kind}:${ip}`;
-  const maxMin = kind === 'transcribe' ? TRANSCRIBE_LIMIT_MIN : RATE_LIMIT_MIN;
-  const maxHour = kind === 'transcribe' ? TRANSCRIBE_LIMIT_HOUR : RATE_LIMIT_HOUR;
+  const maxMin = kind === 'transcribe' ? TRANSCRIBE_LIMIT_MIN : kind === 'quiz' ? QUIZ_LIMIT_MIN : RATE_LIMIT_MIN;
+  const maxHour = kind === 'transcribe' ? TRANSCRIBE_LIMIT_HOUR : kind === 'quiz' ? QUIZ_LIMIT_HOUR : RATE_LIMIT_HOUR;
   const now = Date.now();
   if (ipBuckets.size > 2000) {
     const hourAgo = now - 3600_000;
@@ -254,7 +256,7 @@ export default {
       request.headers.get('CF-Connecting-IP') ||
       request.headers.get('X-Forwarded-For')?.split(',')[0]?.trim() ||
       'unknown';
-    const rlKind = body && body.mode === 'transcribe' ? 'transcribe' : 'chat';
+    const rlKind = body && body.mode === 'transcribe' ? 'transcribe' : body && body.mode === 'quiz' ? 'quiz' : 'chat';
     const rl = checkRateLimit(clientIp, rlKind);
     if (!rl.allowed) {
       return new Response(

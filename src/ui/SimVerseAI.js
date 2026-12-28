@@ -292,6 +292,9 @@ function matchLocalNavIntent(text) {
   if (/\b(contributor|team|credit)\b/.test(q)) {
     return { action: 'navigate', arg: 'contributors', reply: 'Flying over to the Contributors board!' };
   }
+  if (/\b(quiz|viva|test)\b/.test(q)) {
+    return { action: 'navigate', arg: 'quiz', reply: 'Heading over to the Viva & Quiz desk!' };
+  }
 
   const simAliases = [
     ['lami-theorem', /\blami|table\s*0?1\b/, "Lami's Theorem"],
@@ -1626,6 +1629,10 @@ export function initSimVerseAI({
     },
     open: () => setOpen(true),
     close: () => setOpen(false),
+    askQuestion: (prompt) => {
+      setOpen(true);
+      window.setTimeout(() => sendMessage(prompt, { silentPopup: false }), 220);
+    },
     refreshContext: updateContextUI,
   };
 }
