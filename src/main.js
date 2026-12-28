@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { QUALITY_PRESETS, getSavedQuality, saveQuality } from './config/quality.js';
+import { QUALITY_PRESETS, getSavedQuality, saveQuality, isAutoQuality, getAutoQuality, useAutoQuality, watchFrameRate } from './config/quality.js';
 import { LIGHTING_MODES, DEFAULT_LIGHTING_MODE } from './config/lighting.js';
 import { SIMS } from './config/sims.js';
 import { createMobileIndex } from './ui/MobileIndex.js';
@@ -207,7 +207,6 @@ async function bootstrap() {
   async function applyQualitySwitch(nextId) {
     if (!QUALITY_PRESETS[nextId]) return;
     currentQualityId = nextId;
-    saveQuality(nextId);
     const nextCfg = QUALITY_PRESETS[nextId];
     loader.maxAnisotropy = nextId === 'lite' ? 4 : 8;
     engine.applyQuality(nextCfg);
@@ -563,29 +562,44 @@ async function bootstrap() {
   // 3. Minimal Text-Only Graphics Switcher (uses Preloader-style transition curtain)
   const gfxButtons = Array.from(document.querySelectorAll('.gfx-btn[data-quality]'));
   const syncGfxButtons = () => {
+    const auto = isAutoQuality();
     gfxButtons.forEach((btn) => {
-      const isActive = btn.dataset.quality === currentQualityId;
+      const id = btn.dataset.quality;
+      const isActive = id === currentQualityId || (id === 'auto' && auto);
       btn.classList.toggle('is-active', isActive);
       btn.setAttribute('aria-pressed', String(isActive));
     });
   };
   syncGfxButtons();
 
+  let isSwitchingQuality = false;
+  const changeQuality = (nextId) => {
+    if (isSwitchingQuality || !QUALITY_PRESETS[nextId] || nextId === currentQualityId) return;
+    isSwitchingQuality = true;
+    setMenuOpen(false);
+    cameraController.setRailLocked(true);
+    preloader
+      .playQualityTransition(QUALITY_PRESETS[nextId].label || nextId, async () => {
+        await applyQualitySwitch(nextId);
+        syncGfxButtons();
+      })
+      .finally(() => {
+        isSwitchingQuality = false;
+        cameraController.setRailLocked(false);
+      });
+  };
+
   gfxButtons.forEach((btn) => {
     btn.addEventListener('click', () => {
-      const nextId = btn.dataset.quality;
-      if (!nextId || nextId === currentQualityId || !QUALITY_PRESETS[nextId]) return;
-      const label = QUALITY_PRESETS[nextId].label || nextId;
-      setMenuOpen(false);
-      cameraController.setRailLocked(true);
-      preloader
-        .playQualityTransition(label, async () => {
-          await applyQualitySwitch(nextId);
-          syncGfxButtons();
-        })
-        .finally(() => {
-          cameraController.setRailLocked(false);
-        });
+      const id = btn.dataset.quality;
+      if (id === 'auto') {
+        useAutoQuality();
+        changeQuality(getAutoQuality());
+      } else {
+        saveQuality(id); // an explicit pick always wins over Auto
+        changeQuality(id);
+      }
+      syncGfxButtons();
     });
   });
 
@@ -1556,6 +1570,15 @@ async function bootstrap() {
       }, 1080);
     },
   });
+
+  // Auto mode only: step down one level if the device can't hold a smooth frame rate.
+  window.setTimeout(() => {
+    watchFrameRate({
+      isBusy: () => document.hidden || menuOpen || isSimEmbedOpen || isQuizOpen || isSwitchingQuality || isSwitchingLighting,
+      getQuality: () => currentQualityId,
+      onSlow: changeQuality,
+    });
+  }, 5000);
 }
 
 bootstrap();

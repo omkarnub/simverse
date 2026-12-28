@@ -68,17 +68,87 @@ export const QUALITY_PRESETS = {
   },
 };
 
-export function getSavedQuality() {
-  try {
-    const saved = window.localStorage.getItem('simverse_quality_v5');
-    if (saved && QUALITY_PRESETS[saved]) return saved;
-  } catch {
-    // ignore storage errors
+const MANUAL_KEY = 'simverse_quality_v5';
+const AUTO_CAP_KEY = 'simverse_quality_auto_cap'; // set when a device proved too slow
+const ORDER = ['lite', 'standard', 'high'];
+
+function readKey(key) {
+  try { return window.localStorage.getItem(key); } catch { return null; }
+}
+
+/** Best guess from hardware hints. The frame-rate check corrects it if the guess is too high. */
+export function detectQuality() {
+  const gl = document.createElement('canvas').getContext('webgl2');
+  if (!gl) return 'lite';
+  const info = gl.getExtension('WEBGL_debug_renderer_info');
+  const gpu = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+  const maxTexture = gl.getParameter(gl.MAX_TEXTURE_SIZE);
+  gl.getExtension('WEBGL_lose_context')?.loseContext();
+
+  const memory = navigator.deviceMemory || 4; // not reported by Safari or Firefox
+  const cores = navigator.hardwareConcurrency || 4;
+  const mobile = window.innerWidth <= 768 || window.matchMedia('(pointer: coarse)').matches;
+  const net = navigator.connection;
+  const slowNet = !!net && (net.saveData || /2g|3g/.test(net.effectiveType || ''));
+
+  const weakGpu = /swiftshader|llvmpipe|software|basic render|mali-(4|t|g3|g5[0-2])|adreno \(tm\) [345]\d\d|powervr|intel.*hd graphics/i.test(gpu);
+  if (weakGpu || memory <= 3 || cores <= 3 || maxTexture < 4096) return 'lite';
+
+  if (mobile) {
+    const strong = /adreno \(tm\) (7[3-9]\d|8\d\d)|immortalis|mali-g(7[1-9]\d?)|apple/i.test(gpu);
+    return strong && memory >= 4 && cores >= 6 ? 'standard' : 'lite';
   }
-  const isMobile =
-    typeof window !== 'undefined' &&
-    (window.innerWidth <= 768 || window.matchMedia?.('(pointer: coarse)').matches);
-  return isMobile ? 'lite' : 'standard';
+  const discrete = /nvidia|geforce|rtx|radeon rx|arc\(tm\) a|apple m\d/i.test(gpu);
+  return discrete && memory >= 8 && cores >= 8 && !slowNet ? 'high' : 'standard';
+}
+
+export function isAutoQuality() {
+  return !QUALITY_PRESETS[readKey(MANUAL_KEY)];
+}
+
+export function getAutoQuality() {
+  const guess = detectQuality();
+  const cap = readKey(AUTO_CAP_KEY);
+  return ORDER.includes(cap) && ORDER.indexOf(cap) < ORDER.indexOf(guess) ? cap : guess;
+}
+
+export function getSavedQuality() {
+  return isAutoQuality() ? getAutoQuality() : readKey(MANUAL_KEY);
+}
+
+export function useAutoQuality() {
+  try {
+    window.localStorage.removeItem(MANUAL_KEY);
+    window.localStorage.removeItem(AUTO_CAP_KEY);
+  } catch { /* ignore */ }
+}
+
+/** Watches real frame times and calls onSlow once per level that runs under about 40fps. */
+export function watchFrameRate({ isBusy, getQuality, onSlow }) {
+  let samples = [];
+  let last = 0;
+  let slowWindows = 0;
+  const tick = (now) => {
+    requestAnimationFrame(tick);
+    const gap = now - last;
+    last = now;
+    if (!isAutoQuality() || getQuality() === 'lite' || isBusy() || gap > 250) {
+      samples = [];
+      slowWindows = 0;
+      return;
+    }
+    samples.push(gap);
+    if (samples.length < 120) return;
+    const median = samples.sort((a, b) => a - b)[60];
+    samples = [];
+    slowWindows = median > 25 ? slowWindows + 1 : 0;
+    if (slowWindows < 2) return;
+    slowWindows = 0;
+    const lower = ORDER[ORDER.indexOf(getQuality()) - 1];
+    try { window.localStorage.setItem(AUTO_CAP_KEY, lower); } catch { /* ignore */ }
+    onSlow(lower);
+  };
+  requestAnimationFrame(tick);
 }
 
 export function saveQuality(mode) {

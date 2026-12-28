@@ -1634,3 +1634,6 @@ html.sm-gsap-ready .top-menu.staggered-menu-panel {
 .install-hint.is-visible {
   display: block;
 }
+
+.top-menu.staggered-menu-panel .top-menu-row { flex-wrap: wrap; }
+.top-menu.staggered-menu-panel .top-menu-gfx { margin-left: auto; }
