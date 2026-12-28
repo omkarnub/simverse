@@ -884,26 +884,7 @@ export function createContributorsBoardTexture() {
     ctx.restore();
     registerPin(120, 105, 0xb83c32);
 
-    // Printed schedule / lab rules sheet (top-right edge)
-    drawPaperBase(1775, 285, 450, 440, 0.075, '#f0e7cf', { crease: true });
-    ctx.save();
-    ctx.translate(1775, 285);
-    ctx.rotate(0.075);
-    ctx.fillStyle = '#3b5169';
-    ctx.fillRect(-190, -185, 380, 48);
-    ctx.fillStyle = 'rgba(255,255,255,0.9)';
-    ctx.font = `400 30px ${HAND_FONT}`;
-    ctx.textAlign = 'center';
-    ctx.fillText('LAB SCHEDULE', 0, -150);
-    ctx.fillStyle = 'rgba(48,54,62,0.55)';
-    ctx.textAlign = 'left';
-    ctx.font = `400 28px ${HAND_FONT}`;
-    ctx.fillText('Mon — Friction', -168, -95);
-    ctx.fillText('Wed — Restitution', -168, -50);
-    ctx.fillText('Fri — Polygon Law', -168, -5);
-    ctx.fillText('Report due 5pm!', -168, 45);
-    ctx.restore();
-    drawTape(1760, 82, 108, 30, -0.09, 0.6);
+    // Top-right corner reserved cleanly for the Project Mentor card (drawn below).
 
     // Left edge yellow sticky
     drawPaperBase(165, 650, 270, 250, -0.14, '#f0df8a', {});
@@ -1009,21 +990,21 @@ export function createContributorsBoardTexture() {
     // =========================================================================
     // 3. TOP HEADER STRIP: "CONTRIBUTORS" (off-center, tilted, ripped tape)
     // =========================================================================
-    drawPaperBase(825, 200, 890, 174, -0.052, '#f3e8ce', { crease: true });
+    drawPaperBase(735, 195, 840, 180, -0.048, '#f3e8ce', { crease: true });
     ctx.save();
-    ctx.translate(825, 200);
-    ctx.rotate(-0.052);
+    ctx.translate(735, 195);
+    ctx.rotate(-0.048);
     ctx.textAlign = 'center';
     ctx.fillStyle = '#1b1f26';
-    ctx.font = `400 94px ${HAND_FONT}`;
-    drawMarkerText('CONTRIBUTORS', 0, 18, 2.2);
-    ctx.fillStyle = 'rgba(65, 56, 44, 0.42)';
-    ctx.font = `400 28px ${HAND_FONT}`;
-    ctx.fillText('simverse · engineering mechanics lab', 0, 64);
+    ctx.font = `400 92px ${HAND_FONT}`;
+    drawMarkerText('CONTRIBUTORS', 0, 12, 2.2);
+    ctx.fillStyle = 'rgba(44, 38, 30, 0.76)';
+    ctx.font = `400 34px ${HAND_FONT}`;
+    ctx.fillText('simverse · engineering mechanics lab', 0, 66);
     ctx.restore();
-    drawTape(395, 140, 128, 34, -0.62, 0.64);
-    drawTape(1255, 102, 128, 34, 0.36, 0.62);
-    registerPin(822, 130, 0xb83c32);
+    drawTape(330, 138, 124, 34, -0.62, 0.64);
+    drawTape(1140, 102, 124, 34, 0.36, 0.62);
+    registerPin(732, 122, 0xb83c32);
 
     // =========================================================================
     // 4. TRULY SCATTERED, MESSY HANDWRITTEN CONTRIBUTOR NOTES (ZERO GRID!)
@@ -1051,6 +1032,8 @@ export function createContributorsBoardTexture() {
       extraPin = null,
       doodleUnderline = false,
       twoLine = false,
+      badge = null,
+      captionSize = 38,
     }) => {
       drawPaperBase(x, y, w, h, rot, bg, { ruled, grid, crease, dogEar });
 
@@ -1058,7 +1041,14 @@ export function createContributorsBoardTexture() {
       ctx.translate(x, y);
       ctx.rotate(rot);
 
-      if (accentStrip) {
+      if (badge) {
+        ctx.fillStyle = accentStrip || '#2c4159';
+        ctx.fillRect(-w / 2, -h / 2, w, 52);
+        ctx.textAlign = 'center';
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.96)';
+        ctx.font = `400 32px ${HAND_FONT}`;
+        drawMarkerText(badge, 0, -h / 2 + 37, 0.9);
+      } else if (accentStrip) {
         ctx.fillStyle = accentStrip;
         ctx.fillRect(-w / 2, -h / 2, w, 18);
       }
@@ -1082,20 +1072,21 @@ export function createContributorsBoardTexture() {
       ctx.textAlign = 'center';
       ctx.fillStyle = inkColor;
       ctx.font = `400 ${nameSize}px ${HAND_FONT}`;
+      const badgeOffset = badge ? 20 : 0;
       if (twoLine) {
         const parts = name.split(' ');
-        drawMarkerText(parts[0], 0, -24, 2.0);
-        drawMarkerText(parts.slice(1).join(' '), 0, 48, 2.0);
+        drawMarkerText(parts[0], 0, -34 + badgeOffset, 2.0);
+        drawMarkerText(parts.slice(1).join(' '), 0, 36 + badgeOffset, 2.0);
       } else {
-        drawMarkerText(name, 0, 8, 2.0);
+        drawMarkerText(name, 0, -4 + badgeOffset, 2.0);
       }
 
       // Optional hand-drawn pen underline
       if (doodleUnderline) {
         ctx.save();
-        ctx.strokeStyle = accentStrip || 'rgba(40,46,56,0.45)';
+        ctx.strokeStyle = accentStrip || 'rgba(40,46,56,0.48)';
         ctx.lineWidth = 4;
-        const uy = twoLine ? 68 : 30;
+        const uy = (twoLine ? 54 : 18) + badgeOffset;
         ctx.beginPath();
         ctx.moveTo(-w * 0.30, uy);
         ctx.quadraticCurveTo(0, uy + 9, w * 0.30, uy - 4);
@@ -1103,17 +1094,28 @@ export function createContributorsBoardTexture() {
         ctx.restore();
       }
 
-      // Tiny, dimmed handwritten caption (barely visible extra info)
-      ctx.fillStyle = 'rgba(42, 48, 56, 0.32)';
-      ctx.font = `400 26px ${HAND_FONT}`;
-      ctx.fillText(caption, 0, h * 0.36);
+      // Clearly legible handwritten role/experiment caption (auto-fitted to card width)
+      let cSize = captionSize;
+      ctx.font = `400 ${cSize}px ${HAND_FONT}`;
+      const maxCapW = w - 52;
+      while (cSize > 26 && ctx.measureText(caption).width > maxCapW) {
+        cSize -= 2;
+        ctx.font = `400 ${cSize}px ${HAND_FONT}`;
+      }
+      ctx.fillStyle = 'rgba(26, 32, 42, 0.80)';
+      ctx.fillText(caption, 0, h * 0.35 + (badge ? 4 : 0));
 
       ctx.restore();
 
       const cosR = Math.cos(rot);
       const sinR = Math.sin(rot);
-      const localPy = -h / 2 + 28;
-      registerPin(x - localPy * sinR, y + localPy * cosR, pinColor);
+      const localPx = badge ? -w * 0.41 : 0;
+      const localPy = -h / 2 + 26;
+      registerPin(
+        x + localPx * cosR - localPy * sinR,
+        y + localPx * sinR + localPy * cosR,
+        pinColor
+      );
 
       if (extraPin) {
         registerPin(x + extraPin.x * cosR - extraPin.y * sinR, y + extraPin.x * sinR + extraPin.y * cosR, extraPin.color);
@@ -1128,13 +1130,34 @@ export function createContributorsBoardTexture() {
     };
 
     // Completely asymmetric, scattered positions (no rows, no columns!)
-    // 1. Wide top-right slanted sheet
+    // 0. Project Mentor — prominently pinned in the top-right corner
     drawContributorNote({
-      x: 1475,
-      y: 445,
-      w: 690,
-      h: 270,
-      rot: 0.115,
+      x: 1625,
+      y: 220,
+      w: 635,
+      h: 258,
+      rot: 0.048,
+      bg: '#f7efd8',
+      badge: 'PROJECT MENTOR',
+      name: 'AVINASH CHAVAN',
+      caption: 'Dept. of Engineering Mechanics',
+      pinColor: 0xc4922c,
+      accentStrip: '#2c4159',
+      crease: true,
+      doodleUnderline: true,
+      tapeCorner: 'right',
+      nameSize: 72,
+      captionSize: 38,
+      inkColor: '#172230',
+    });
+
+    // 1. Wide upper-right slanted sheet (tucked cleanly below Project Mentor card)
+    drawContributorNote({
+      x: 1465,
+      y: 555,
+      w: 695,
+      h: 275,
+      rot: 0.095,
       bg: '#ecf2f6',
       name: 'HARSHIT SANKHE',
       caption: 'beam reaction · restitution · impulse momentum',
@@ -1167,8 +1190,8 @@ export function createContributorsBoardTexture() {
 
     // 3. Tall narrow sticky-style card tucked mid-right
     drawContributorNote({
-      x: 1615,
-      y: 935,
+      x: 1620,
+      y: 975,
       w: 495,
       h: 375,
       rot: -0.145,
@@ -1271,24 +1294,7 @@ export function createContributorsBoardTexture() {
       inkColor: '#1d242d',
     });
 
-    // 9. Guiding Faculty — distinctive warm cream slip tucked bottom-center (clear of Kartik!)
-    drawContributorNote({
-      x: 945,
-      y: 1875,
-      w: 590,
-      h: 210,
-      rot: 0.022,
-      bg: '#f6eed7',
-      name: 'AVINASH CHAVAN',
-      caption: 'guiding faculty · dept. of engineering mechanics',
-      pinColor: 0xb88b2e,
-      accentStrip: '#334659',
-      crease: true,
-      doodleUnderline: true,
-      tapeCorner: 'left',
-      nameSize: 70,
-      inkColor: '#1b2430',
-    });
+
 
     // Soft wooden-frame ambient occlusion vignette along all 4 inner edges
     const vig = ctx.createRadialGradient(W * 0.5, H * 0.5, W * 0.30, W * 0.5, H * 0.5, W * 0.72);
