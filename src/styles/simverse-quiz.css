@@ -61,7 +61,7 @@ body.svq-quiz-open .svai-orb-wrap {
   opacity: 0;
 }
 
-/* Minimal floating top bar (Back / Debug AI-Local Pill / Close) */
+/* Minimal floating top bar (Back / Close) */
 .svq-topbar {
   position: relative;
   z-index: 5;
@@ -106,58 +106,6 @@ body.svq-quiz-open .svai-orb-wrap {
 .svq-icon-btn:focus-visible {
   outline: 2px solid #ffffff;
   outline-offset: 2px;
-}
-
-/* Debug AI / LOCAL source pill */
-.svq-source-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 5px 11px;
-  border: 1px solid rgba(255, 255, 255, 0.24);
-  background: rgba(0, 0, 0, 0.3);
-  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: rgba(255, 255, 255, 0.92);
-  white-space: nowrap;
-}
-
-.svq-source-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #94a3b8;
-  flex-shrink: 0;
-}
-
-.svq-source-pill.is-ai {
-  border-color: rgba(52, 211, 153, 0.52);
-  color: #a7f3d0;
-}
-.svq-source-pill.is-ai .svq-source-dot {
-  background: #34d399;
-  box-shadow: 0 0 8px rgba(52, 211, 153, 0.8);
-}
-
-.svq-source-pill.is-local {
-  border-color: rgba(251, 191, 36, 0.52);
-  color: #fde68a;
-}
-.svq-source-pill.is-local .svq-source-dot {
-  background: #fbbf24;
-  box-shadow: 0 0 8px rgba(251, 191, 36, 0.75);
-}
-
-.svq-source-pill.is-hybrid {
-  border-color: rgba(96, 165, 250, 0.52);
-  color: #bfdbfe;
-}
-.svq-source-pill.is-hybrid .svq-source-dot {
-  background: #60a5fa;
-  box-shadow: 0 0 8px rgba(96, 165, 250, 0.75);
 }
 
 /* Main full-screen scrollable canvas container */

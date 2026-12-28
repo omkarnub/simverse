@@ -393,7 +393,6 @@ export function initSimVerseQuiz({
     <header class="svq-topbar">
       <div class="svq-topbar-left">
         <button type="button" class="svq-icon-btn" data-back title="Back to Quiz Setup" aria-label="Back to Quiz Setup" style="display:none">${SVG_BACK}</button>
-        <span class="svq-source-pill" data-source-pill style="display:none"></span>
       </div>
       <div class="svq-topbar-right">
         <button type="button" class="svq-icon-btn" data-close title="Close Quiz (Esc)" aria-label="Close Quiz">${SVG_CLOSE}</button>
@@ -406,7 +405,6 @@ export function initSimVerseQuiz({
   const screenPixelCanvas = backdrop.querySelector('[data-pixel-screen]');
   const backBtn = backdrop.querySelector('[data-back]');
   const closeBtn = backdrop.querySelector('[data-close]');
-  const sourcePillEl = backdrop.querySelector('[data-source-pill]');
   const canvasEl = backdrop.querySelector('[data-canvas]');
 
   ['wheel', 'touchmove'].forEach((evt) => {
@@ -463,16 +461,6 @@ export function initSimVerseQuiz({
   function updateTopBar() {
     const showBack = view === 'active' || view === 'scorecard' || view === 'history' || view === 'error';
     backBtn.style.display = showBack ? '' : 'none';
-
-    if (view === 'active' || view === 'scorecard') {
-      const { aiCount, model } = lastSourceInfo;
-      sourcePillEl.style.display = 'inline-flex';
-      sourcePillEl.className = 'svq-source-pill is-ai';
-      sourcePillEl.innerHTML = `<span class="svq-source-dot" aria-hidden="true"></span><span>AI QUESTIONS (${aiCount})</span>`;
-      sourcePillEl.title = `Generated and answer-checked by ${model || 'Gemini'}`;
-    } else {
-      sourcePillEl.style.display = 'none';
-    }
   }
 
   function setOpen(next) {
@@ -1214,7 +1202,7 @@ export function initSimVerseQuiz({
               <div class="svq-history-row">
                 <div>
                   <div class="svq-history-title">${escapeHtml(item.labLabel)}</div>
-                  <div class="svq-history-meta">${dateStr} · ${timeStr} · ${escapeHtml(item.difficulty)} · ${srcLabel}</div>
+                  <div class="svq-history-meta">${dateStr} · ${timeStr} · ${escapeHtml(item.difficulty)}</div>
                 </div>
                 <div class="svq-history-score">
                   <strong>${item.score} / ${item.total}</strong>
