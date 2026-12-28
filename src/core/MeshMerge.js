@@ -128,3 +128,27 @@ export function mergeStaticMeshes(root) {
 
   return mergedCount;
 }
+
+/**
+ * Multi-material meshes cost one draw call per geometry group. Re-groups them so
+ * neighbouring faces that share a material are drawn together (same triangles,
+ * same materials, e.g. a labelled box goes from 6 draws to 2).
+ */
+export function compactMaterialGroups(root) {
+  root.traverse((mesh) => {
+    if (!mesh.isMesh || !Array.isArray(mesh.material) || mesh.geometry.groups.length < 2) return;
+    const materials = [];
+    const groups = [];
+    for (const { start, count, materialIndex } of mesh.geometry.groups) {
+      const material = mesh.material[materialIndex];
+      let index = materials.indexOf(material);
+      if (index === -1) index = materials.push(material) - 1;
+      const last = groups[groups.length - 1];
+      if (last && last.materialIndex === index && last.start + last.count === start) last.count += count;
+      else groups.push({ start, count, materialIndex: index });
+    }
+    mesh.geometry.clearGroups();
+    groups.forEach((g) => mesh.geometry.addGroup(g.start, g.count, g.materialIndex));
+    mesh.material = materials;
+  });
+}

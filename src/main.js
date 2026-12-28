@@ -1011,9 +1011,9 @@ async function bootstrap() {
       return;
     }
 
-    // Mobile Lite: on 120Hz+ screens draw every other refresh for even pacing.
+    // Phones (Lite and Standard): on 120Hz+ screens draw every other refresh for even pacing.
     // The 10ms floor leaves 60Hz and 90Hz screens at their native rate.
-    if (isCoarsePointer && currentQualityId === 'lite' && now - lastTs < 10) return;
+    if (isCoarsePointer && currentQualityId !== 'high' && now - lastTs < 10) return;
 
     const dt = Math.min(0.05, (now - lastTs) * 0.001);
     lastTs = now;

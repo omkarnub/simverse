@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { mergeStaticMeshes } from '../core/MeshMerge.js';
+import { mergeStaticMeshes, compactMaterialGroups } from '../core/MeshMerge.js';
 import { SIMS } from '../config/sims.js';
 import { ROOM, getDeskPosition } from '../config/room.js';
 
@@ -803,8 +803,18 @@ export function buildLabStations(scene) {
     group.add(station);
   });
 
-  // Losslessly merge all ~160+ static lab apparatus parts across all 9 desks (~180 -> ~28 draw calls)
-  mergeStaticMeshes(group);
+  // Losslessly merge static apparatus parts desk by desk. Each station is flagged
+  // interactive, so it has to be the merge root itself; moving parts (noMerge)
+  // stay separate, and their own static children are merged within them.
+  group.children.forEach((station) => {
+    const movingGroups = [];
+    station.traverse((o) => {
+      if (o !== station && o.isGroup && o.userData.noMerge) movingGroups.push(o);
+    });
+    movingGroups.forEach((o) => mergeStaticMeshes(o));
+    mergeStaticMeshes(station);
+  });
+  compactMaterialGroups(group);
   scene.add(group);
 
   return {

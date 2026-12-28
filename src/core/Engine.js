@@ -392,7 +392,7 @@ export class Engine {
     if (this.composer) return;
     this.composer = new EffectComposer(this.renderer);
     const stdSamples = Math.min(4, this.renderer.capabilities.maxSamples || 0);
-    this.composer.renderTarget1.samples = stdSamples;
+    this.composer.renderTarget1.samples = 0;
     this.composer.renderTarget2.samples = stdSamples;
 
     this.renderPass = new RenderPass(this.scene, this.camera);
@@ -620,10 +620,8 @@ export class Engine {
     } else if (qualityConfig.id === 'standard') {
       this._ensureStandardPipeline();
       const stdSamples = Math.min(4, this.renderer.capabilities.maxSamples || 0);
-      if (this.composer.renderTarget1.samples !== stdSamples) {
-        this.composer.renderTarget1.samples = stdSamples;
+      if (this.composer.renderTarget2.samples !== stdSamples) {
         this.composer.renderTarget2.samples = stdSamples;
-        this.composer.renderTarget1.dispose();
         this.composer.renderTarget2.dispose();
       }
       if (this.bloomPass) this.bloomPass.enabled = !!qualityConfig.bloom;
@@ -743,9 +741,21 @@ export class Engine {
   }
 
   render() {
+    // Standard: the sun is fixed and only gentle motion casts changing shadows,
+    // so refreshing the shadow map on every second frame looks the same.
+    const standard = this.quality.id === 'standard';
+    this.renderer.shadowMap.autoUpdate = !standard;
+    if (standard) {
+      this._shadowFrame = !this._shadowFrame;
+      if (this._shadowFrame) this.renderer.shadowMap.needsUpdate = true;
+    }
+
     if (this.quality.id === 'high' && this.highComposer) {
       this.highComposer.render();
     } else if (this.quality.bloom && this.composer) {
+      // Keep the scene on the same (multisampled) buffer every frame.
+      this.composer.writeBuffer = this.composer.renderTarget1;
+      this.composer.readBuffer = this.composer.renderTarget2;
       this.composer.render();
     } else {
       this.renderer.render(this.scene, this.camera);
