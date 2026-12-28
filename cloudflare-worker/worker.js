@@ -89,6 +89,8 @@ When the user asks you to move, open, close, switch lighting, OR change sliders/
 - Adjust a parameter/slider/dropdown inside the currently open simulator: [[ACTION:set_param:<control>=<value>]] (prefer the exact control id or label from LIVE SIMVERSE CONTEXT controls, e.g. [[ACTION:set_param:in-mA=1.2]] or [[ACTION:set_param:theta=30]] or [[ACTION:set_param:e=0.6]]). You may emit multiple set_param tags in one reply.
 - Click an action button inside the currently open simulator: [[ACTION:sim_action:<action>]] where <action> is one of: run, drop, release, reset, pause, record, balance, calculations, simulation (or the exact visible button name from LIVE SIMVERSE CONTEXT actions). Example for "make Ball A 1.2 kg and drop it": [[ACTION:set_param:in-mA=1.2]] [[ACTION:sim_action:drop]]
 
+- Quiz Wrong-Answers Review: When a student sends a list of missed quiz questions, solve EVERY listed question one by one in a clean numbered list. Keep each explanation super short and simple (max 2 concise lines per question: governing formula/concept + why the correct option is right) so it is fast to read and token-efficient.
+
 Only emit [[ACTION:...]] tags when the user clearly asks to navigate, open/close a lab, change lighting, or adjust/run the open simulator.`;
 
 const DEFAULT_FALLBACK_MODELS = [
@@ -392,6 +394,191 @@ export default {
       );
     }
 
+
+    // Fresh AI MCQ Quiz Generator (supports 1..9 selected experiments & up to 50 questions via parallel chunking)
+    if (body && body.mode === 'quiz') {
+      const LAB_TOPICS = {
+        'lami-theorem': "Lami's Theorem (P/sin(alpha)=Q/sin(beta)=R/sin(gamma), three concurrent coplanar forces in equilibrium, opposite angles summing to 360 deg)",
+        'polygon-forces': "Polygon Law of Forces (Sum Fx=0, Sum Fy=0, head-to-tail closed force polygon, resultant vs equilibrant, radial pulley weights)",
+        'bell-crank-lever': "Bell Crank Lever (Law of Moments, W*L1 = P*L2, perpendicular lever arms, fulcrum reaction, zero error)",
+        'simply-supported-beam': "Simply Supported Beam (R_A + R_B = Sum W, moment about A: R_B*L = Sum(W_i*x_i), pin vs roller supports, UDL equivalent load)",
+        'friction': "Coefficient of Friction (Angle of Repose mu = tan(alpha), inclined plane mu = (P - W sin theta)/(W cos theta), Amontons & Coulomb laws, static vs kinetic, cone of friction)",
+        'projectile-motion': "Collision of Elastic Bodies (direct central impact, u_A = sqrt(2gh), momentum m_A*u_A + m_B*u_B = m_A*v_A + m_B*v_B, restitution e = (v_B - v_A)/(u_A - u_B), landing range x = v*sqrt(2y/g))",
+        'restitution': "Impulse Momentum Principle & Restitution (drop-rebound e = sqrt(h_1/h_0), impulse J = F*dt = delta(mv), kinetic energy loss (1 - e^2))",
+        'truss-reactions': "Support Reactions for Trusses (pin-jointed trusses, method of joints, tension vs compression, zero-force members, Sum Fx=0, Sum Fy=0, Sum M=0)",
+        'icr-slider-crank': "ICR of Slider-Crank Mechanism (Instantaneous Center of Rotation, intersection of perpendiculars to velocity vectors, v = omega*r, connecting rod angular velocity)",
+      };
+
+      const allIds = Object.keys(LAB_TOPICS);
+      let selectedIds = [];
+      if (Array.isArray(body.simIds) && body.simIds.length > 0) {
+        selectedIds = body.simIds.filter((id) => typeof id === 'string' && LAB_TOPICS[id]);
+      } else if (typeof body.simId === 'string' && LAB_TOPICS[body.simId]) {
+        selectedIds = [body.simId];
+      }
+      if (selectedIds.length === 0) selectedIds = allIds;
+
+      const difficulty = ['easy', 'medium', 'hard'].includes(body.difficulty) ? body.difficulty : 'medium';
+      const totalCount = Math.min(50, Math.max(1, Math.round(Number(body.count) || 5)));
+      const avoidStems = Array.isArray(body.avoidStems)
+        ? body.avoidStems.slice(-18).map((s) => String(s).slice(0, 70))
+        : [];
+      const seed = String(body.seed || Date.now().toString(36)).slice(0, 32);
+
+      const diffGuide =
+        difficulty === 'easy'
+          ? 'EASY (basic definitions, direct formulas, simple qualitative concepts, 1-step checks)'
+          : difficulty === 'hard'
+            ? 'HARD (numerical calculations with exact clean numbers, edge cases, viva trap questions, multi-step reasoning)'
+            : 'MEDIUM (conceptual application, sign/unit checks, quick 1-2 step calculations, lab error analysis)';
+
+      const topicLines = selectedIds.map((id) => `- ${id}: ${LAB_TOPICS[id]}`).join('\n');
+
+      // Split into parallel batches of <= 12 questions so Gemini stays fast and never truncates JSON
+      const batchSize = totalCount <= 12 ? totalCount : totalCount <= 24 ? Math.ceil(totalCount / 2) : Math.ceil(totalCount / Math.ceil(totalCount / 12));
+      const batches = [];
+      let rem = totalCount;
+      let batchIdx = 0;
+      while (rem > 0) {
+        const n = Math.min(batchSize, rem);
+        batches.push({ count: n, idx: batchIdx++ });
+        rem -= n;
+      }
+
+      const runBatch = async ({ count: n, idx }) => {
+        const prompt = [
+          `Generate ${n} brand-new, unique first-year Engineering Mechanics multiple-choice questions.`,
+          `Difficulty: ${diffGuide}.`,
+          `Seed: ${seed}-b${idx} (ensure fresh scenarios and fresh numerical values).`,
+          `Cover ONLY these selected lab experiment(s) evenly:`,
+          topicLines,
+          avoidStems.length ? `Avoid repeating these recent questions: ${avoidStems.join(' | ')}` : '',
+          `Rules:`,
+          `- Use plain Unicode math symbols (μ, θ, α, β, γ, ω, °, √, ≤, ≥, ×, ÷, ²) — NEVER LaTeX backslashes (\\mu, \\frac, $).`,
+          `- Exactly 4 distinct, plausible options per question; correctIndex must be 0, 1, 2, or 3 and verified mathematically.`,
+          `- Include simId (exact ID from the list above) and a crisp 1-2 sentence explanation.`,
+          `- Return ONLY valid JSON matching: {"questions":[{"simId":"friction","topic":"Coefficient of Friction","question":"...","options":["...","...","...","..."],"correctIndex":0,"explanation":"..."}]}`,
+        ].filter(Boolean).join('\n');
+
+        let lastErr = 'Quiz AI upstream failed.';
+        for (const model of models) {
+          const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+          const genConfig = {
+            temperature: 0.72,
+            maxOutputTokens: Math.min(4096, Math.max(1200, n * 280)),
+            responseMimeType: 'application/json',
+          };
+          if (model.startsWith('gemini-2.5')) {
+            genConfig.thinkingConfig = { thinkingBudget: 0 };
+          }
+          const payload = {
+            contents: [{ role: 'user', parts: [{ text: prompt }] }],
+            generationConfig: genConfig,
+          };
+
+          try {
+            let res = await fetchWithTimeout(
+              endpoint,
+              {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/json',
+                  'x-goog-api-key': env.GEMINI_API_KEY,
+                },
+                body: JSON.stringify(payload),
+              },
+              22000
+            );
+
+            if (res.status === 400 && payload.generationConfig.thinkingConfig) {
+              delete payload.generationConfig.thinkingConfig;
+              res = await fetchWithTimeout(
+                endpoint,
+                {
+                  method: 'POST',
+                  headers: {
+                    'Content-Type': 'application/json',
+                    'x-goog-api-key': env.GEMINI_API_KEY,
+                  },
+                  body: JSON.stringify(payload),
+                },
+                22000
+              );
+            }
+
+            if (res.ok) {
+              const json = await res.json().catch(() => ({}));
+              const parts = json?.candidates?.[0]?.content?.parts || [];
+              const rawText = parts
+                .filter((p) => p?.text && !p.thought)
+                .map((p) => p.text)
+                .join('')
+                .trim();
+              const cleaned = rawText.replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
+              let parsed = null;
+              try {
+                parsed = JSON.parse(cleaned);
+              } catch {
+                const startObj = cleaned.indexOf('{');
+                const endObj = cleaned.lastIndexOf('}');
+                if (startObj !== -1 && endObj > startObj) {
+                  try {
+                    parsed = JSON.parse(cleaned.slice(startObj, endObj + 1));
+                  } catch {
+                    parsed = null;
+                  }
+                }
+              }
+              const list = Array.isArray(parsed?.questions) ? parsed.questions : Array.isArray(parsed) ? parsed : [];
+              if (list.length > 0) {
+                cachedWorkingModel = model;
+                return { questions: list, model, error: null };
+              }
+              lastErr = 'Empty or unparseable JSON from Gemini.';
+              continue;
+            }
+            lastErr = await res.text().catch(() => `HTTP ${res.status}`);
+            if (cachedWorkingModel === model) cachedWorkingModel = null;
+            if (![404, 429, 500, 502, 503, 504].includes(res.status)) break;
+          } catch (err) {
+            lastErr = String(err?.message || 'Quiz timeout');
+            if (cachedWorkingModel === model) cachedWorkingModel = null;
+          }
+        }
+        return { questions: [], model: null, error: lastErr.slice(0, 220) };
+      };
+
+      const results = await Promise.all(batches.map(runBatch));
+      const merged = [];
+      const seenQ = new Set();
+      let usedModel = null;
+      let firstError = null;
+
+      for (const r of results) {
+        if (r.model && !usedModel) usedModel = r.model;
+        if (r.error && !firstError) firstError = r.error;
+        for (const q of r.questions) {
+          if (!q || typeof q !== 'object') continue;
+          const stem = String(q.question || '').trim().toLowerCase().slice(0, 72);
+          if (!stem || seenQ.has(stem)) continue;
+          seenQ.add(stem);
+          merged.push(q);
+        }
+      }
+
+      return new Response(
+        JSON.stringify({
+          questions: merged.slice(0, totalCount),
+          model: usedModel,
+          ...(merged.length === 0 && firstError ? { error: firstError } : {}),
+        }),
+        {
+          status: 200,
+          headers: { ...cors, 'Content-Type': 'application/json' },
+        }
+      );
+    }
+
     if (rawLen > 24000) {
       return new Response(JSON.stringify({ error: 'Message too large.' }), {
         status: 413,
@@ -428,7 +615,7 @@ export default {
       const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse`;
       const genConfig = {
         temperature: 0.55,
-        maxOutputTokens: 700,
+        maxOutputTokens: 950,
       };
       if (model.startsWith('gemini-2.5')) {
         genConfig.thinkingConfig = { thinkingBudget: 0 };

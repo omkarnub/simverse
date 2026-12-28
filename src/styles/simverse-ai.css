@@ -5,7 +5,7 @@
   position: fixed;
   right: 22px;
   bottom: 22px;
-  z-index: 9500;
+  z-index: 9850;
   font-family: var(--font-sans, 'Inter', -apple-system, BlinkMacSystemFont, sans-serif);
   color: #f8f9fb;
   pointer-events: none;
@@ -923,5 +923,52 @@
   }
   .svai-orb-wrap.is-voice-active .svai-orb-host {
     box-shadow: 0 0 18px rgba(130, 175, 255, 0.55);
+  }
+}
+
+/* Fullscreen expanded mode for SimVerse AI Chat */
+.svai-panel.is-fullscreen {
+  inset: 14px;
+  right: 14px;
+  bottom: 14px;
+  width: auto;
+  max-width: none;
+  height: auto;
+  max-height: none;
+  border-radius: 18px;
+  background: rgba(10, 12, 16, 0.72);
+  backdrop-filter: blur(34px) saturate(140%);
+  -webkit-backdrop-filter: blur(34px) saturate(140%);
+  transition: inset 0.3s cubic-bezier(0.22, 1, 0.36, 1),
+    width 0.3s cubic-bezier(0.22, 1, 0.36, 1),
+    height 0.3s cubic-bezier(0.22, 1, 0.36, 1),
+    border-radius 0.3s ease,
+    opacity 0.28s ease,
+    transform 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.svai-panel.is-fullscreen .svai-messages {
+  padding: 20px max(20px, calc(50% - 410px));
+  gap: 14px;
+}
+
+.svai-panel.is-fullscreen .svai-msg {
+  font-size: 14.5px;
+  line-height: 1.62;
+  max-width: 82%;
+}
+
+.svai-panel.is-fullscreen .svai-chips,
+.svai-panel.is-fullscreen .svai-composer-wrap {
+  padding-left: max(18px, calc(50% - 410px));
+  padding-right: max(18px, calc(50% - 410px));
+}
+
+@media (max-width: 640px) {
+  .svai-panel.is-fullscreen {
+    inset: 0;
+    right: 0;
+    bottom: 0;
+    border-radius: 0;
   }
 }

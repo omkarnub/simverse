@@ -1497,7 +1497,9 @@ async function bootstrap() {
     },
     onOpenChange: (open) => {
       isQuizOpen = open;
+      document.body.classList.toggle('svq-quiz-open', open);
       cameraController.setRailLocked(open || isSimEmbedOpen);
+      ambientAudio.setPaused(open || document.hidden);
     },
   });
 
