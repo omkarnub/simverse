@@ -371,6 +371,9 @@ async function bootstrap() {
   const menuBars = menuTrigger ? Array.from(menuTrigger.querySelectorAll('span')) : [];
   let menuOpen = false;
   let menuTl = null;
+  let menuHideUntil = 0;
+  // Same breakpoint as the CSS that makes the drawer full width.
+  const fullWidthMenu = window.matchMedia('(max-width: 1024px)');
 
   if (window.gsap && topMenu) {
     document.documentElement.classList.add('sm-gsap-ready');
@@ -386,6 +389,8 @@ async function bootstrap() {
     const next = Boolean(open);
     if (next === menuOpen) return;
     menuOpen = next;
+    // Keep the 3D scene paused until the close slide (260ms) has finished.
+    if (!menuOpen) menuHideUntil = performance.now() + 280;
     topNavEl?.classList.toggle('is-menu-open', menuOpen);
     menuTrigger?.classList.toggle('is-open', menuOpen);
     menuTrigger?.setAttribute('aria-expanded', String(menuOpen));
@@ -1051,7 +1056,9 @@ async function bootstrap() {
 
   function tick(now) {
     requestAnimationFrame(tick);
-    if (document.hidden || isSimEmbedOpen || isQuizOpen) {
+    // A full-width drawer hides the classroom, so don't spend frames drawing it.
+    const coveredByMenu = fullWidthMenu.matches && (menuOpen || now < menuHideUntil);
+    if (document.hidden || isSimEmbedOpen || isQuizOpen || coveredByMenu) {
       lastTs = now;
       return;
     }
