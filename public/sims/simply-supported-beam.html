@@ -1800,14 +1800,14 @@
 
         <div class="calc-list">
           <article class="card" aria-labelledby="calc1-title">
-            <div class="card-head"><span class="card-num">01</span><h2 id="calc1-title">Right Support Reaction (ΣM_A = 0)</h2></div>
+            <div class="card-head"><span class="card-num">01</span><h2 id="calc1-title">Right Support Reaction (ΣM<sub>A</sub> = 0)</h2></div>
             <div class="formula" data-tex="R_B = \frac{W_1 x_1 + W_2 x_2 + W_b (L/2)}{L}" aria-label="R B equals sum of moments about A divided by L"></div>
             <p class="calc-sub" id="calc1-sub">—</p>
             <div class="result"><span>Analytical R<sub>B</sub></span><span class="value num" id="calc1-res">—</span></div>
           </article>
 
           <article class="card" aria-labelledby="calc2-title">
-            <div class="card-head"><span class="card-num">02</span><h2 id="calc2-title">Left Support Reaction (ΣF_y = 0)</h2></div>
+            <div class="card-head"><span class="card-num">02</span><h2 id="calc2-title">Left Support Reaction (ΣF<sub>y</sub> = 0)</h2></div>
             <div class="formula" data-tex="R_A = (W_1 + W_2 + W_b) - R_B" aria-label="R A equals total downward load minus R B"></div>
             <p class="calc-sub" id="calc2-sub">—</p>
             <div class="result"><span>Analytical R<sub>A</sub></span><span class="value num" id="calc2-res">—</span></div>
@@ -2071,7 +2071,7 @@
     window.addEventListener("load", () => {
       renderStaticFormulas();
       syncPillInstant();
-      if (!menuTimeline && window.gsap && typeof buildMenuTimeline === 'function') menuTimeline = buildMenuTimeline();
+      if (window.gsap && typeof buildMenuTimeline === 'function') buildMenuTimeline();
     });
 
     if (!REDUCE_MOTION && TIER_NAME !== "low") {

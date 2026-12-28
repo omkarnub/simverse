@@ -15,6 +15,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>Coefficient of Restitution · Physics Simulation Lab</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%23090909%27/%3E%3Ccircle cx=%2732%27 cy=%2726%27 r=%2712%27 fill=%27%23F5F5F5%27/%3E%3Cline x1=%2716%27 y1=%2748%27 x2=%2748%27 y2=%2748%27 stroke=%27%23F5F5F5%27 stroke-width=%274%27 stroke-linecap=%27round%27/%3E%3C/svg%3E" />
 
   <!-- PWA Meta Tags -->
   <meta name="theme-color" content="#090909" />
@@ -755,6 +756,7 @@
       opacity: 0.35;
       cursor: not-allowed;
     }
+    .balance-bar[hidden] { display: none !important; }
     .speed-val {
       display: flex;
       align-items: center;
@@ -3978,11 +3980,11 @@
 
         el.readLabel1.textContent = "Ball A (h / |v|)";
         el.readVal1.textContent = `${hA.toFixed(1)} / ${vA.toFixed(1)}`;
-        el.readUnit1.textContent = "m";
+        el.readUnit1.textContent = "m · m/s";
 
         el.readLabel2.textContent = "Ball B (h / |v|)";
         el.readVal2.textContent = `${hB.toFixed(1)} / ${vB.toFixed(1)}`;
-        el.readUnit2.textContent = "m";
+        el.readUnit2.textContent = "m · m/s";
 
         el.readLabel3.textContent = "Bounces (A / B)";
         el.readVal3.textContent = `${ballA.bounces} / ${ballB.bounces}`;

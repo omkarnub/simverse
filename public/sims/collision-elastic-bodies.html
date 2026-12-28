@@ -392,15 +392,15 @@
 
     /* Toast Notification */
     .lab-toast {
-      position: fixed; left: 50%; bottom: max(20px, env(safe-area-inset-bottom, 0px));
-      transform: translate(-50%, 14px); z-index: 90;
+      position: fixed; right: 20px; top: calc(64px + 12px);
+      transform: translateY(-10px); z-index: 90;
       padding: 10px 18px; border-radius: 14px;
       background: var(--glass); border: 1px solid var(--border-strong);
       backdrop-filter: blur(12px); color: var(--text);
       font-size: 0.82rem; font-weight: 600; box-shadow: var(--shadow);
       opacity: 0; pointer-events: none; transition: opacity 200ms ease, transform 220ms var(--ease);
     }
-    .lab-toast.is-visible { opacity: 1; transform: translate(-50%, 0); }
+    .lab-toast.is-visible { opacity: 1; transform: translateY(0); }
 
     .site-footer {
       text-align: center; padding: 26px 16px max(26px, env(safe-area-inset-bottom, 0px));
@@ -588,7 +588,7 @@
                 </div>
                 <div class="slider-field">
                   <div class="slider-head"><label for="in-e">Restitution (e)</label><strong id="val-e">0.80</strong></div>
-                  <input class="lab-slider" type="range" id="in-e" min="0.0" max="1.0" step="0.02" value="0.80" />
+                  <input class="lab-slider" type="range" id="in-e" min="0.0" max="1.0" step="0.01" value="0.80" />
                 </div>
               </div>
             </div>
@@ -881,7 +881,8 @@
         drawLine3D(-0.24, 0, 0.20, -0.24, tableY, 0.20, muted, 6);
         drawLine3D(-0.24, tableY, -0.20, -0.24, tableY, 0.20, fg, 4.5);
         drawLine3D(-0.24, 0, -0.24, -0.24, 0, 0.24, fg, 5.5);
-        drawLine3D(-1.12, tableY, 0, -0.24, Math.max(0.2, tableY - 0.76), 0, muted, 3.6);
+        const braceP = getRampPoint(0.52);
+        drawLine3D(braceP.x, braceP.y, 0, -0.24, Math.max(0.2, tableY - 0.76), 0, muted, 3.6);
 
         const steps = 32;
         for (let i = 0; i < steps; i++) {
@@ -893,7 +894,7 @@
         }
 
         const rStart = getRampPoint(0);
-        drawLine3D(rStart.x, tableY, 0, rStart.x, rStart.y, 0, muted, 1.3, [4, 4]);
+        drawLine3D(rStart.x, 0, 0, rStart.x, rStart.y, 0, muted, 1.3, [4, 4]);
         drawLine3D(0, 0, 0, 0, tableY, 0, muted, 1.3, [4, 4]);
 
         const q = computeVals();
@@ -1107,8 +1108,9 @@
 
       function loop() {
         if (state.running) {
+          const tEnd = 0.72 + computeVals().t;
           state.simT += state.slowMo ? 0.008 : 0.016;
-          if (state.simT > 2.4) state.running = false;
+          if (state.simT >= tEnd) { state.simT = tEnd; state.running = false; }
           render3D();
         }
         requestAnimationFrame(loop);

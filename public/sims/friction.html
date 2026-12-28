@@ -1643,7 +1643,7 @@ p { margin: 0; overflow-wrap: break-word; }
               </div>
               <div class="viz-ramp-pivot" aria-hidden="true"></div>
               <div class="viz-labels" aria-hidden="true">
-                <span>α = 0° → α_s</span>
+                <span>α = 0° → αₛ</span>
                 <span>μ = tan α</span>
               </div>
             </div>
@@ -1884,7 +1884,7 @@ p { margin: 0; overflow-wrap: break-word; }
             </div>
             <div class="balance-bar-wrap" aria-label="Driving force versus maximum static friction">
               <div class="balance-bar-labels">
-                <span id="forceBarLabel">Drive vs f_max: 0%</span>
+                <span id="forceBarLabel">Drive vs fₘₐₓ: 0%</span>
                 <span id="stateBadge">STATIC</span>
               </div>
               <div class="balance-bar">
@@ -1985,7 +1985,7 @@ p { margin: 0; overflow-wrap: break-word; }
               </div>
 
               <div class="param-inline-row">
-                <span class="muted" style="font-size: 0.72rem;" id="slipHintText">Critical slip angle α_s: 21.0°</span>
+                <span class="muted" style="font-size: 0.72rem;" id="slipHintText">Critical slip angle αₛ: 21.0°</span>
                 <button class="inline-reset-link" id="snapSlipBtn" type="button">Find Slip Point</button>
               </div>
             </div>
@@ -3732,12 +3732,12 @@ function updateLiveReadouts() {
   el.forceBar.style.width = ratio.toFixed(1) + "%";
   el.forceBarLabel.textContent = isPlane
     ? `Pull vs Slip (${f.pSlipUp.toFixed(1)} N): ${ratio.toFixed(0)}%`
-    : `W sin α vs f_max (${f.fMax.toFixed(1)} N): ${ratio.toFixed(0)}%`;
+    : `W sin α vs fₘₐₓ (${f.fMax.toFixed(1)} N): ${ratio.toFixed(0)}%`;
   el.stateBadge.textContent = SIM.stateLabel;
 
   el.slipHintText.textContent = isPlane
-    ? `Slip threshold P_s: ${f.pSlipUp.toFixed(1)} N`
-    : `Critical slip angle α_s: ${f.slipAngleDeg.toFixed(1)}°`;
+    ? `Slip threshold Pₛ: ${f.pSlipUp.toFixed(1)} N`
+    : `Critical slip angle αₛ: ${f.slipAngleDeg.toFixed(1)}°`;
   el.matRangeLabel.textContent = `${f.m.low.toFixed(2)} – ${f.m.high.toFixed(2)}`;
 }
 
@@ -3892,12 +3892,12 @@ el.snapSlipBtn.addEventListener("click", () => {
     SIM.angleDeg = Number(f.slipAngleDeg.toFixed(1));
     setSliderVisual(sliders.angle, SIM.angleDeg);
     el.valAngle.textContent = SIM.angleDeg.toFixed(1) + "°";
-    showToast(`Snapped to critical angle α_s = ${SIM.angleDeg.toFixed(1)}°`);
+    showToast(`Snapped to critical angle αₛ = ${SIM.angleDeg.toFixed(1)}°`);
   } else {
     SIM.pullN = Number(f.pSlipUp.toFixed(1));
     setSliderVisual(sliders.pull, SIM.pullN);
     el.valPull.textContent = SIM.pullN.toFixed(1) + " N";
-    showToast(`Snapped to slip force P_s = ${SIM.pullN.toFixed(1)} N`);
+    showToast(`Snapped to slip force Pₛ = ${SIM.pullN.toFixed(1)} N`);
   }
   playClickSound(840, 0.05, 0.14);
   updateLiveReadouts();

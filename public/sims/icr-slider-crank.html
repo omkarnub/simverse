@@ -2296,14 +2296,14 @@
         scene.background = new THREE.Color(c.bg);
 
         camera = new THREE.PerspectiveCamera(38, 1.5, 0.05, 30);
-        camera.position.set(0.35, 0.36, 1.32);
+        camera.position.set(0.45, 0.42, 1.92);
 
         controls = new OrbitControls(camera, renderer.domElement);
         controls.enableDamping = true;
         controls.dampingFactor = 0.06;
         controls.minDistance = 0.45;
-        controls.maxDistance = 4.5;
-        controls.target.set(0.30, 0.05, 0);
+        controls.maxDistance = 5.5;
+        controls.target.set(0.32, 0.02, 0);
         controls.addEventListener('change', () => { needsRender3D = true; });
 
         // Neutral Studio Lighting
@@ -3256,6 +3256,12 @@
           : mode === 'split'
             ? '3D Architectural Graphite + 2D Technical Pencil'
             : '3D Architectural Graphite Sketch';
+      if (camera && controls) {
+        if (mode === 'split') camera.position.set(0.48, 0.48, 2.55);
+        else if (mode === '3d') camera.position.set(0.45, 0.42, 1.92);
+        controls.update();
+        needsRender3D = true;
+      }
       resizeViewports();
     }
 
