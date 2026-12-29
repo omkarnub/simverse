@@ -187,6 +187,10 @@ export class CameraController {
     this.isPausedMidway = false;
     this.isViewingNoticeBoard = false;
     this._preBoardStopIndex = null;
+    this.isViewingQR = false;
+    this._preQRPos = null;
+    this._preQRTarget = null;
+    this._preQRFov = null;
     this.pausedPos = new THREE.Vector3();
     this.pausedTarget = new THREE.Vector3();
     this.pausedFov = 45;
@@ -310,6 +314,7 @@ export class CameraController {
     this.isIntroHold = false;
     this.isPausedMidway = false;
     this.isViewingNoticeBoard = false;
+    this.isViewingQR = false;
     this._preBoardStopIndex = null;
     this.controls.enabled = false;
 
@@ -397,6 +402,7 @@ export class CameraController {
     this.isIntroHold = false;
     this.isPausedMidway = false;
     this.isViewingNoticeBoard = false;
+    this.isViewingQR = false;
     this._preBoardStopIndex = null;
     this.controls.enabled = false;
 
@@ -516,6 +522,7 @@ export class CameraController {
       this._preBoardStopIndex = THREE.MathUtils.clamp(Math.round(this.smoothU), 0, MAX_STOP_U);
     }
     this.isViewingNoticeBoard = true;
+    this.isViewingQR = false;
     this.controls.enabled = false;
 
     this.startPos.copy(this.camera.position);
@@ -541,6 +548,110 @@ export class CameraController {
       this.cooldownUntil = performance.now() + 180;
       this._wheelAccum = 0;
       this.controls.target.copy(targetLook);
+      onComplete?.();
+    };
+  }
+
+
+  /**
+   * Smoothly swings and zooms the camera directly overhead of a table's Voxel Sakura QR tree,
+   * framing the flattened QR tile + quiet zone cleanly for both desktop and mobile screens.
+   */
+  flyToQRTree(worldCenter, traySize = 0.118, duration = 0.85, onComplete = null) {
+    this._clearHandoff();
+    this._cancelScrollSettle();
+
+    if (!this.isViewingQR) {
+      this._preQRPos = this.camera.position.clone();
+      this._preQRTarget = this.currentTarget.clone();
+      this._preQRFov = this.camera.fov;
+    }
+
+    const aspect = window.innerWidth / Math.max(1, window.innerHeight);
+    const qrFov = 34.0;
+    const vHalfRad = THREE.MathUtils.degToRad(qrFov * 0.5);
+    const halfSpan = traySize * 0.54;
+    // Frame QR comfortably in upper-middle ~54% of shorter viewport edge so bottom Share/Save buttons never overlap
+    const fillRatio = aspect < 0.85 ? 0.64 : 0.52;
+    const distH = halfSpan / (Math.tan(vHalfRad) * fillRatio);
+    const distW = halfSpan / (Math.tan(vHalfRad) * Math.max(0.42, aspect) * fillRatio);
+    const camHeight = THREE.MathUtils.clamp(Math.max(distH, distW), 0.24, 0.72);
+
+    // Slight +Z offset on target shifts the QR slightly upward in viewport, leaving generous room for bottom action pills
+    const zVisualOffset = aspect < 0.85 ? 0.014 : 0.010;
+    const targetLook = new THREE.Vector3(worldCenter.x, worldCenter.y, worldCenter.z + zVisualOffset);
+    // Tiny +0.002m Z offset prevents lookAt gimbal flip while staying ~89.6° dead-flat overhead
+    const targetPos = new THREE.Vector3(worldCenter.x, worldCenter.y + camHeight, worldCenter.z + zVisualOffset + 0.002);
+
+    this.isIntroHold = false;
+    this.isPausedMidway = false;
+    this.isViewingNoticeBoard = false;
+    this.isViewingQR = true;
+    this.controls.enabled = false;
+
+    this.startPos.copy(this.camera.position);
+    this.startTarget.copy(this.currentTarget);
+    this.startFov = this.camera.fov;
+    this.endPos.copy(targetPos);
+    this.endTarget.copy(targetLook);
+    this.endFov = qrFov;
+    this.syncRailDuringAnim = false;
+
+    this.animMode = 'smoother';
+    this._isDeskArc = false;
+    this.animElapsed = 0;
+    this.animDuration = this.prefersReducedMotion ? 0.01 : duration;
+    this.isAnimating = true;
+    this._onAnimComplete = () => {
+      this.isPausedMidway = true;
+      this.isViewingQR = true;
+      this.pausedPos.copy(targetPos);
+      this.pausedTarget.copy(targetLook);
+      this.pausedFov = qrFov;
+      this.railEnabled = true;
+      this.cooldownUntil = performance.now() + 140;
+      this._wheelAccum = 0;
+      this.controls.target.copy(targetLook);
+      onComplete?.();
+    };
+  }
+
+  /**
+   * Smoothly returns from the overhead QR view back to the exact pre-click table pose.
+   */
+  returnFromQR(duration = 0.72, onComplete = null) {
+    if (!this._preQRPos || !this._preQRTarget) {
+      this.isViewingQR = false;
+      this.goToStopIndex(this.currentStopIndex, duration, onComplete);
+      return;
+    }
+
+    this.isIntroHold = false;
+    this.isPausedMidway = false;
+    this.isViewingNoticeBoard = false;
+    this.isViewingQR = false;
+    this.controls.enabled = false;
+
+    this.startPos.copy(this.camera.position);
+    this.startTarget.copy(this.currentTarget);
+    this.startFov = this.camera.fov;
+    this.endPos.copy(this._preQRPos);
+    this.endTarget.copy(this._preQRTarget);
+    this.endFov = this._preQRFov ?? 41.5;
+    this.syncRailDuringAnim = false;
+
+    this.animMode = 'smoother';
+    this._isDeskArc = false;
+    this.animElapsed = 0;
+    this.animDuration = this.prefersReducedMotion ? 0.01 : duration;
+    this.isAnimating = true;
+    this._onAnimComplete = () => {
+      this._preQRPos = null;
+      this._preQRTarget = null;
+      this._preQRFov = null;
+      this.railEnabled = true;
+      this.cooldownUntil = 0;
+      this._wheelAccum = 0;
       onComplete?.();
     };
   }
@@ -1033,9 +1144,9 @@ export class CameraController {
     this.smoothPointer.x += (this.pointer.x - this.smoothPointer.x) * pointerDamp;
     this.smoothPointer.y += (this.pointer.y - this.smoothPointer.y) * pointerDamp;
 
-    const parallaxScale = this.prefersReducedMotion || isRegister ? 0 : (this.isViewingNoticeBoard ? 0.14 : (isTable ? 0.18 : 0.55));
+    const parallaxScale = this.prefersReducedMotion || isRegister || this.isViewingQR ? 0 : (this.isViewingNoticeBoard ? 0.14 : (isTable ? 0.18 : 0.55));
     this.breathTime += dt;
-    const breathAmp = this.prefersReducedMotion || isRegister || this.isViewingNoticeBoard ? 0 : (isTable ? 0.20 : 0.50);
+    const breathAmp = this.prefersReducedMotion || isRegister || this.isViewingNoticeBoard || this.isViewingQR ? 0 : (isTable ? 0.20 : 0.50);
     const breathY = Math.sin(this.breathTime * 0.45) * 0.005 * breathAmp;
     const breathX = Math.cos(this.breathTime * 0.30) * 0.003 * breathAmp;
 

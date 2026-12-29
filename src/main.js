@@ -15,6 +15,7 @@ import { buildChalkboardStage } from './room/ChalkboardStage.js';
 import { LightingRig } from './room/LightingRig.js';
 import { buildClassroomFurniture } from './room/ClassroomFurniture.js';
 import { buildLabStations } from './labs/LabStations.js';
+import { buildDeskSakuraTrees } from './labs/VoxelQR.js';
 import { Preloader } from './ui/Preloader.js';
 import { initSimVerseAI } from './ui/SimVerseAI.js';
 import { initGuidedMode } from './ui/GuidedMode.js';
@@ -143,6 +144,7 @@ async function bootstrap() {
     await ensureHighSystems();
   }
   const labStations = buildLabStations(engine.scene);
+  const deskSakuraTrees = buildDeskSakuraTrees(engine.scene, currentQualityId, currentLightingId);
 
   let windowsAndSky = null;
   let classroomFurniture = null;
@@ -215,6 +217,7 @@ async function bootstrap() {
     windowsAndSky?.applyLighting(currentLightingId);
     classroomFurniture?.applyQuality(nextCfg);
     teacherRegister?.applyQuality(nextCfg);
+    deskSakuraTrees?.applyQuality(nextCfg);
     await syncHighModeShell(nextId);
   }
 
@@ -224,6 +227,7 @@ async function bootstrap() {
     const nextLightingId = currentLightingId === 'golden' ? 'morning' : 'golden';
     const nextCfg = LIGHTING_MODES[nextLightingId];
     isSwitchingLighting = true;
+    closeQRView();
     setMenuOpen(false);
     cameraController.setRailLocked(true);
 
@@ -239,6 +243,7 @@ async function bootstrap() {
         }
         lightingRig.applyMode(currentLightingId);
         windowsAndSky?.applyLighting(currentLightingId);
+        deskSakuraTrees?.applyLighting(currentLightingId);
         roomShell.applyHighModeLook(currentQualityId === 'high', currentLightingId);
         highModeShell?.applyLighting(currentLightingId);
         if (currentQualityId === 'high') {
@@ -460,8 +465,169 @@ async function bootstrap() {
     cameraController.setRailLocked(isOpen);
   };
 
+
+  // 3c. Overhead Voxel Sakura QR View & Share/Save Card Actions
+  const qrShareBar = document.getElementById('qr-share-bar');
+  const qrShareKicker = document.getElementById('qr-share-kicker');
+  const qrShareTitle = document.getElementById('qr-share-title');
+  const qrShareBtn = document.getElementById('qr-share-btn');
+  const qrShareBtnLabel = document.getElementById('qr-share-btn-label');
+  const qrSaveBtn = document.getElementById('qr-save-btn');
+  const qrSaveBtnLabel = document.getElementById('qr-save-btn-label');
+  const qrCloseBtn = document.getElementById('qr-close-btn');
+
+  let activeQRSimId = null;
+  let qrBarRevealTimer = null;
+  let qrShareResetTimer = null;
+  let qrSaveResetTimer = null;
+  // True once the flat 2D code covers the tile: the classroom stops rendering (idle GPU).
+  let qrFrozen = false;
+
+  const flashLabel = (labelEl, defaultText, tempText, timerSetter) => {
+    if (!labelEl) return;
+    labelEl.textContent = tempText;
+    timerSetter(window.setTimeout(() => {
+      labelEl.textContent = defaultText;
+    }, 1900));
+  };
+
+  const copyTextFallback = async (text) => {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return;
+    }
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand('copy');
+    ta.remove();
+  };
+
+  const openQRView = (simId) => {
+    const entry = deskSakuraTrees.getEntry(simId);
+    if (!entry || isSimEmbedOpen || isQuizOpen || cameraController.isAnimating) return;
+    window.clearTimeout(qrBarRevealTimer);
+    setMenuOpen(false);
+    setCreditsOpen(false);
+
+    activeQRSimId = simId;
+    document.body.classList.add('qr-open');
+    qrFrozen = false;
+    cameraController.setRailLocked(true);
+    deskSakuraTrees.setHoveredTree(null);
+    deskSakuraTrees.setActiveTree(simId);
+
+    if (qrShareKicker) qrShareKicker.textContent = entry.sim.tableLabel.toUpperCase();
+    if (qrShareTitle) qrShareTitle.textContent = entry.sim.title;
+    if (qrShareBtnLabel) qrShareBtnLabel.textContent = 'Share QR';
+    if (qrSaveBtnLabel) qrSaveBtnLabel.textContent = 'Save QR';
+
+    cameraController.flyToQRTree(entry.worldCenter, entry.traySize, 0.85);
+
+    qrBarRevealTimer = window.setTimeout(() => {
+      if (activeQRSimId === simId && qrShareBar) {
+        qrShareBar.classList.add('is-open');
+        qrShareBar.setAttribute('aria-hidden', 'false');
+      }
+    }, 260);
+  };
+
+  const closeQRView = (skipCameraReturn = false) => {
+    if (!activeQRSimId) return;
+    window.clearTimeout(qrBarRevealTimer);
+    activeQRSimId = null;
+    qrFrozen = false;
+    document.body.classList.remove('qr-open');
+    deskSakuraTrees.setActiveTree(null);
+
+    if (qrShareBar) {
+      qrShareBar.classList.remove('is-open');
+      qrShareBar.setAttribute('aria-hidden', 'true');
+    }
+
+    if (skipCameraReturn) {
+      deskSakuraTrees.reset();
+      cameraController.isViewingQR = false;
+      cameraController.setRailLocked(false);
+      return;
+    }
+
+    cameraController.returnFromQR(0.72, () => {
+      cameraController.setRailLocked(false);
+    });
+  };
+
+  qrCloseBtn?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    closeQRView();
+  });
+
+  qrSaveBtn?.addEventListener('click', async (e) => {
+    e.stopPropagation();
+    if (!activeQRSimId) return;
+    const entry = deskSakuraTrees.getEntry(activeQRSimId);
+    if (!entry) return;
+    window.clearTimeout(qrSaveResetTimer);
+    try {
+      const blob = await deskSakuraTrees.renderShareCard(activeQRSimId);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `simverse-table-${entry.sim.index}-${entry.sim.id}-qr.png`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 5000);
+      flashLabel(qrSaveBtnLabel, 'Save QR', 'Saved ✓', (t) => { qrSaveResetTimer = t; });
+    } catch (err) {
+      console.warn('[SimVerse QR] Save failed:', err);
+      flashLabel(qrSaveBtnLabel, 'Save QR', 'Save failed', (t) => { qrSaveResetTimer = t; });
+    }
+  });
+
+  qrShareBtn?.addEventListener('click', async (e) => {
+    e.stopPropagation();
+    if (!activeQRSimId) return;
+    const entry = deskSakuraTrees.getEntry(activeQRSimId);
+    if (!entry) return;
+    window.clearTimeout(qrShareResetTimer);
+    const shareTitle = `${entry.sim.tableLabel} · ${entry.sim.title} — SimVerse`;
+    const shareText = `Open ${entry.sim.title} (${entry.sim.tableLabel}) in SimVerse`;
+
+    try {
+      const blob = await deskSakuraTrees.renderShareCard(activeQRSimId);
+      const file = new File([blob], `simverse-table-${entry.sim.index}-${entry.sim.id}-qr.png`, { type: 'image/png' });
+
+      if (navigator.share && navigator.canShare?.({ files: [file] })) {
+        await navigator.share({ title: shareTitle, text: shareText, url: entry.url, files: [file] });
+        flashLabel(qrShareBtnLabel, 'Share QR', 'Shared ✓', (t) => { qrShareResetTimer = t; });
+        return;
+      }
+      if (navigator.share) {
+        await navigator.share({ title: shareTitle, text: shareText, url: entry.url });
+        flashLabel(qrShareBtnLabel, 'Share QR', 'Shared ✓', (t) => { qrShareResetTimer = t; });
+        return;
+      }
+      await copyTextFallback(entry.url);
+      flashLabel(qrShareBtnLabel, 'Share QR', 'Link copied ✓', (t) => { qrShareResetTimer = t; });
+    } catch (err) {
+      if (err?.name === 'AbortError') return;
+      try {
+        await copyTextFallback(entry.url);
+        flashLabel(qrShareBtnLabel, 'Share QR', 'Link copied ✓', (t) => { qrShareResetTimer = t; });
+      } catch {
+        flashLabel(qrShareBtnLabel, 'Share QR', 'Copy failed', (t) => { qrShareResetTimer = t; });
+      }
+    }
+  });
+
   brandBadge?.addEventListener('click', (e) => {
     e.preventDefault();
+    closeQRView(true);
     setMenuOpen(false);
     setCreditsOpen(false);
     cameraController.goToStopIndex(0, 1.35);
@@ -469,6 +635,7 @@ async function bootstrap() {
 
   navIndexLink?.addEventListener('click', (e) => {
     e.preventDefault();
+    closeQRView(true);
     setMenuOpen(false);
     setCreditsOpen(false);
     cameraController.flyToRailStop(REGISTER_HOLD_CENTER_T, 1.85);
@@ -520,6 +687,7 @@ async function bootstrap() {
 
   document.getElementById('menu-experiments-link')?.addEventListener('click', (e) => {
     e.preventDefault();
+    closeQRView(true);
     setMenuOpen(false);
     setCreditsOpen(false);
     cameraController.flyToRailStop(REGISTER_HOLD_CENTER_T, 1.85);
@@ -576,6 +744,7 @@ async function bootstrap() {
   const changeQuality = (nextId) => {
     if (isSwitchingQuality || !QUALITY_PRESETS[nextId] || nextId === currentQualityId) return;
     isSwitchingQuality = true;
+    closeQRView(true);
     setMenuOpen(false);
     cameraController.setRailLocked(true);
     preloader
@@ -736,6 +905,7 @@ async function bootstrap() {
 
   // Unified jump to any experiment table on the rail — scroll & keys remain immediately usable!
   const flyToExperimentById = (simId) => {
+    closeQRView(true);
     const stop = TABLE_TOUR_STOPS.find((item) => item.sim.id === simId);
     if (!stop) return;
     setRegisterSelection(-1);
@@ -753,6 +923,11 @@ async function bootstrap() {
       if (isSimEmbedOpen) {
         e.preventDefault();
         closeSimEmbed();
+        return true;
+      }
+      if (activeQRSimId) {
+        e.preventDefault();
+        closeQRView();
         return true;
       }
       if (creditsOverlay?.classList.contains('is-open')) {
@@ -1086,7 +1261,10 @@ async function bootstrap() {
     lastResizeW = w;
     lastResizeH = h;
     window.clearTimeout(resizeTimer);
-    resizeTimer = window.setTimeout(() => engine.applySize(), 120);
+    resizeTimer = window.setTimeout(() => {
+      engine.applySize();
+      qrFrozen = false; // redraw, then re-fit the flat code
+    }, 120);
   });
   window.addEventListener('orientationchange', () => {
     window.clearTimeout(resizeTimer);
@@ -1094,6 +1272,7 @@ async function bootstrap() {
       lastResizeW = window.innerWidth;
       lastResizeH = window.innerHeight;
       engine.applySize();
+      qrFrozen = false;
     }, 120);
   });
   document.addEventListener('visibilitychange', () => ambientAudio.setPaused(document.hidden));
@@ -1109,7 +1288,7 @@ async function bootstrap() {
     requestAnimationFrame(tick);
     // A full-width drawer hides the classroom, so don't spend frames drawing it.
     const coveredByMenu = fullWidthMenu.matches && (menuOpen || now < menuHideUntil);
-    if (document.hidden || isSimEmbedOpen || isQuizOpen || coveredByMenu) {
+    if (document.hidden || isSimEmbedOpen || isQuizOpen || coveredByMenu || qrFrozen) {
       lastTs = now;
       return;
     }
@@ -1131,6 +1310,7 @@ async function bootstrap() {
       ? cameraController.currentStopIndex - 4
       : -1;
     labStations.update(elapsed, estSimIdx, currentQualityId === 'lite');
+    deskSakuraTrees.update(dt, elapsed);
 
     const railProgress = cameraController.getRailProgress();
 
@@ -1215,7 +1395,7 @@ async function bootstrap() {
           formula: 'Easy · Medium · Hard  |  5 or 10 Questions',
         }
       : null;
-    updateStationBarUI(activeStop ? activeStop.sim : quizDeskStation);
+    updateStationBarUI(activeQRSimId ? null : (activeStop ? activeStop.sim : quizDeskStation));
     lightingRig.updateTableStudioLight(activeStop ? activeStop.sim : null, dt);
 
     if (currentQualityId === 'high') {
@@ -1226,7 +1406,7 @@ async function bootstrap() {
     const focusDist = engine.camera.position.distanceTo(cameraController.currentTarget);
     let focusBlurTarget = 0.0;
     let focusCenterUv = null;
-    if (activeStop && !cameraController.isViewingNoticeBoard && !isCoarsePointer) {
+    if (activeStop && !cameraController.isViewingNoticeBoard && !cameraController.isViewingQR && !activeQRSimId && !isCoarsePointer) {
       focusBlurTarget = 0.76;
       _focusProjVec
         .set(activeStop.target[0] + 0.12, activeStop.target[1], activeStop.target[2] + 0.06)
@@ -1241,6 +1421,11 @@ async function bootstrap() {
     ambientAudio.setGustStrength(windowsAndSky?.getGustStrength?.() ?? 0.15);
 
     engine.render();
+
+    if (activeQRSimId && !cameraController.isAnimating && deskSakuraTrees.isFlat()) {
+      deskSakuraTrees.showOverlay(engine.camera);
+      qrFrozen = true;
+    }
   }
 
   requestAnimationFrame(tick);
@@ -1255,8 +1440,22 @@ async function bootstrap() {
     ...(clockHitMesh ? [clockHitMesh] : []),
     ...(contributorsBoardMesh ? [contributorsBoardMesh] : []),
     ...(quizDesk?.hitMesh ? [quizDesk.hitMesh] : []),
+    ...deskSakuraTrees.hitMeshes,
     ...labStations.interactables.map((entry) => entry.hitMesh),
   ];
+
+  // Prioritize a desk's sakura QR tree over its own enclosing apparatus hitbox
+  const pickPrimaryHit = (hits) => {
+    if (!hits.length) return null;
+    const top = hits[0];
+    if (top.object.userData?.interaction === 'qr-tree') return top;
+    const qrHit = hits.find(
+      (h) =>
+        h.object.userData?.interaction === 'qr-tree' &&
+        (h.object.userData.simId === top.object.userData?.simId || h.distance <= top.distance + 0.42)
+    );
+    return qrHit || top;
+  };
 
   let pointerDownPos = { x: 0, y: 0 };
   let pointerDownAt = 0;
@@ -1277,10 +1476,23 @@ async function bootstrap() {
     pointerNdc.y = -(e.clientY / window.innerHeight) * 2 + 1;
     raycaster.setFromCamera(pointerNdc, engine.camera);
     const hits = raycaster.intersectObjects(interactTargets, false);
+
+    // If currently inspecting a QR code overhead, tapping anywhere on the 3D scene smoothly returns to the table
+    if (activeQRSimId) {
+      closeQRView();
+      return;
+    }
+
     if (!hits.length) return;
 
-    const firstHit = hits[0];
+    const firstHit = pickPrimaryHit(hits);
     const hitObj = firstHit.object;
+
+    // 0. Click a desk's miniature Voxel Sakura Tree -> swing overhead & flatten into scannable QR!
+    if (hitObj.userData?.interaction === 'qr-tree' && hitObj.userData?.simId) {
+      openQRView(hitObj.userData.simId);
+      return;
+    }
 
     // 1. Click any experiment row on the open 3D Register -> calm flight to its table on the unified rail
     if (hitObj.userData?.interaction === 'register-page' && teacherRegister) {
@@ -1371,6 +1583,24 @@ async function bootstrap() {
       }
 
       teacherRegister?.setHoveredSim(null);
+
+      if (activeQRSimId) {
+        deskSakuraTrees.setHoveredTree(null);
+        canvas.style.cursor = 'zoom-out';
+        canvas.title = 'Click anywhere or press Esc to return to table';
+        return;
+      }
+
+      const hoverHit = pickPrimaryHit(hits);
+      if (hoverHit && hoverHit.object.userData?.interaction === 'qr-tree') {
+        const qrSimId = hoverHit.object.userData.simId;
+        const qrSim = SIMS.find((s) => s.id === qrSimId);
+        deskSakuraTrees.setHoveredTree(qrSimId);
+        canvas.style.cursor = 'pointer';
+        canvas.title = qrSim ? `Click sakura tree: Share QR for ${qrSim.tableLabel} (${qrSim.title})` : 'Click sakura tree: Share QR';
+        return;
+      }
+      deskSakuraTrees.setHoveredTree(null);
 
       if (hits.length && hits[0].object.userData?.interaction === 'toggle-lighting') {
         canvas.style.cursor = 'pointer';
@@ -1561,11 +1791,19 @@ async function bootstrap() {
     },
   });
 
+  const deepLinkParam = new URLSearchParams(window.location.search).get('sim');
+  const deepLinkSim = deepLinkParam ? SIMS.find((s) => s.id === deepLinkParam) : null;
+
   await preloader.finishAndReveal({
     onExpandAlmostDone: () => {
-      cameraController.playIntroDescent(2.65, revealOpeningCaption);
-      window.setTimeout(() => {
+      cameraController.playIntroDescent(deepLinkSim ? 1.85 : 2.65, () => {
         revealOpeningCaption();
+        if (deepLinkSim) {
+          flyToExperimentById(deepLinkSim.id);
+        }
+      });
+      window.setTimeout(() => {
+        if (!deepLinkSim) revealOpeningCaption();
         simverseAI.show();
       }, 1080);
     },
@@ -1574,7 +1812,7 @@ async function bootstrap() {
   // Auto mode only: step down one level if the device can't hold a smooth frame rate.
   window.setTimeout(() => {
     watchFrameRate({
-      isBusy: () => document.hidden || menuOpen || isSimEmbedOpen || isQuizOpen || isSwitchingQuality || isSwitchingLighting,
+      isBusy: () => document.hidden || menuOpen || isSimEmbedOpen || isQuizOpen || Boolean(activeQRSimId) || isSwitchingQuality || isSwitchingLighting,
       getQuality: () => currentQualityId,
       onSlow: changeQuality,
     });
