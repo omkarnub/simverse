@@ -1795,8 +1795,17 @@ html.sm-gsap-ready .top-menu.staggered-menu-panel {
 
 /* Keep the Share / Save dock clear of the assistant orb and scroll readout. */
 body.qr-open .svai-root,
-body.qr-open .rail-progress {
+body.qr-open .rail-progress,
+body.qr-open .hero-captions,
+body.qr-open .m-index {
   opacity: 0;
   visibility: hidden;
-  pointer-events: none;
+  pointer-events: none !important;
+}
+
+/* Leave room above the phone register for the share tree on the teacher's desk. */
+@media (orientation: portrait) {
+  .m-index {
+    top: 55%;
+  }
 }

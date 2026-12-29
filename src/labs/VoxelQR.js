@@ -738,6 +738,19 @@ function paintModules(ctx, code, flatTopMap, x0, y0, span) {
   }
 }
 
+export const APP_QR_ID = 'app';
+
+const APP_CARD = {
+  id: APP_QR_ID,
+  tableLabel: 'SimVerse',
+  unit: 'Engineering Mechanics',
+  title: '3D Virtual Engineering Mechanics Lab',
+};
+
+function getAppShareUrl() {
+  return `${window.location.origin}${window.location.pathname}`;
+}
+
 export function renderShareCardBlob(sim, url, code, flatTopMap) {
   return new Promise((resolve, reject) => {
     const W = 1080;
@@ -830,7 +843,7 @@ export function renderShareCardBlob(sim, url, code, flatTopMap) {
     ctx.fillStyle = '#6c665d';
     ctx.font = '500 22px "Inter", -apple-system, BlinkMacSystemFont, sans-serif';
     ctx.textAlign = 'right';
-    ctx.fillText('Scan to open lab table', W - tilePad - 8, footY);
+    ctx.fillText(sim.id === APP_QR_ID ? 'Scan to open SimVerse' : 'Scan to open lab table', W - tilePad - 8, footY);
     ctx.textAlign = 'left';
 
     canvas.toBlob(
@@ -865,6 +878,17 @@ const TREE_SPOTS = {
   'restitution':           [-0.216, -0.142, -0.11],
   'truss-reactions':       [-0.218,  0.142,  0.10],
   'icr-slider-crank':      [ 0.216, -0.142, -0.10],
+};
+
+/* Teacher's desk tree (shares the whole app). Smaller than the lab trees so it sits
+   quietly beside the register: right of the open pages on wide screens, just behind
+   them where a narrow viewport would crop the side. */
+const TEACHER_TREE = {
+  scale: 0.6,
+  wide: [0.33, -3.705],
+  narrow: [0.1, -3.986],
+  yaw: -0.32,
+  trayTint: new THREE.Color(0.6, 0.5, 0.4), // warm wood rather than a bright white tile
 };
 
 const LIGHTING_PRESETS = {
@@ -979,11 +1003,11 @@ export function buildDeskSakuraTrees(scene, initialQualityId = 'standard', initi
   const sampleScene = buildVoxelScene(encodeQR(getTableShareUrl(sims[0].id)));
   const restingGeos = [shadowGeo, rimGeo, trayGeo, buildRestingTreeGeometry(sampleScene)];
   const resting = [contactMat, rimMat, trayMat, treeMat].map((mat, i) => {
-    const mesh = new THREE.InstancedMesh(restingGeos[i], mat, sims.length);
+    const mesh = new THREE.InstancedMesh(restingGeos[i], mat, sims.length + 1); // + teacher's desk
     root.add(mesh);
     return mesh;
   });
-  const [contacts, rims, , trees] = resting;
+  const [contacts, rims, trays, trees] = resting;
 
   const hitGeo = new THREE.BoxGeometry(0.124, 0.124, 0.124);
   const hitMat = new THREE.MeshBasicMaterial({ visible: false });
@@ -993,13 +1017,17 @@ export function buildDeskSakuraTrees(scene, initialQualityId = 'standard', initi
   const placeInstance = (entry, scale) => {
     dummy.position.copy(entry.base);
     dummy.rotation.set(0, entry.yaw, 0);
-    dummy.scale.setScalar(scale);
+    dummy.scale.setScalar(scale * entry.scale);
     dummy.updateMatrix();
     resting.forEach((mesh) => {
       mesh.setMatrixAt(entry.index, dummy.matrix);
       mesh.instanceMatrix.needsUpdate = true;
     });
   };
+
+  const white = new THREE.Color(1, 1, 1);
+  for (let i = 0; i < sims.length; i++) trays.setColorAt(i, white);
+  trays.setColorAt(sims.length, TEACHER_TREE.trayTint);
 
   sims.forEach((sim, index) => {
     const [dx, dz] = getDeskPosition(sim.deskRow, sim.deskCol);
@@ -1010,6 +1038,7 @@ export function buildDeskSakuraTrees(scene, initialQualityId = 'standard', initi
       index,
       base,
       yaw,
+      scale: 1,
       url: getTableShareUrl(sim.id),
       worldCenter: new THREE.Vector3(base.x, deskTopY + TRAY_HEIGHT + 0.001, base.z),
       traySize: TRAY_WORLD_SIZE,
@@ -1024,6 +1053,35 @@ export function buildDeskSakuraTrees(scene, initialQualityId = 'standard', initi
     root.add(hit);
     hitMeshes.push(hit);
   });
+
+  // Hidden (zero scale) until main.js reports the height of the teacher's desk.
+  const teacher = {
+    sim: APP_CARD,
+    index: sims.length,
+    base: new THREE.Vector3(),
+    yaw: TEACHER_TREE.yaw,
+    scale: TEACHER_TREE.scale,
+    url: getAppShareUrl(),
+    worldCenter: new THREE.Vector3(),
+    traySize: TRAY_WORLD_SIZE * TEACHER_TREE.scale,
+    data: null,
+    hit: new THREE.Mesh(hitGeo, hitMat),
+  };
+  teacher.hit.scale.setScalar(TEACHER_TREE.scale);
+  teacher.hit.userData = { interaction: 'qr-tree', simId: APP_QR_ID };
+  let teacherDeskY = null;
+  placeInstance(teacher, 0);
+
+  const layoutTeacherTree = () => {
+    if (teacherDeskY === null) return;
+    const wide = window.innerWidth / Math.max(1, window.innerHeight) >= 1.5;
+    const [x, z] = wide ? TEACHER_TREE.wide : TEACHER_TREE.narrow;
+    teacher.base.set(x, teacherDeskY, z);
+    teacher.worldCenter.set(x, teacherDeskY + (TRAY_HEIGHT + 0.001) * teacher.scale, z);
+    teacher.hit.position.set(x, teacherDeskY + 0.058 * teacher.scale, z);
+    placeInstance(teacher, 1);
+    resting.forEach((mesh) => mesh.computeBoundingSphere());
+  };
   resting.forEach((mesh) => mesh.computeBoundingSphere());
 
   /* QR data is only encoded for tables the visitor actually opens. */
@@ -1065,6 +1123,7 @@ export function buildDeskSakuraTrees(scene, initialQualityId = 'standard', initi
   const restingTrayColor = trayMat.color.clone();
   const scanTrayColor = new THREE.Color(0xededeb);
 
+  const startTrayColor = new THREE.Color();
   let voxels = null;
   let shown = null; // entry whose detailed tree is on screen
   let hovered = null;
@@ -1109,9 +1168,12 @@ export function buildDeskSakuraTrees(scene, initialQualityId = 'standard', initi
     };
     detail.add(voxels);
     detail.position.copy(entry.base);
+    detail.scale.setScalar(entry.scale);
     detail.rotation.y = entry.yaw;
     detail.visible = true;
-    detailTrayMat.color.copy(restingTrayColor);
+    startTrayColor.copy(restingTrayColor);
+    if (entry === teacher) startTrayColor.multiply(TEACHER_TREE.trayTint);
+    detailTrayMat.color.copy(startTrayColor);
     placeInstance(entry, 0);
     shown = entry;
   };
@@ -1139,7 +1201,7 @@ export function buildDeskSakuraTrees(scene, initialQualityId = 'standard', initi
   const showOverlay = (camera) => {
     if (!shown) return;
     camera.updateMatrixWorld();
-    const half = TRAY_WORLD_SIZE / 2;
+    const half = shown.traySize / 2;
     const { x, y, z } = shown.worldCenter;
     const project = (px, pz) => {
       corner.set(px, y, pz).project(camera);
@@ -1168,6 +1230,18 @@ export function buildDeskSakuraTrees(scene, initialQualityId = 'standard', initi
     root,
     hitMeshes,
     applyQuality,
+    /** Stand the app-share tree on the teacher's desk, whose top is at world height `y`. */
+    placeTeacherTree(y) {
+      teacherDeskY = y;
+      entries.set(APP_QR_ID, teacher);
+      hitMeshes.push(teacher.hit);
+      root.add(teacher.hit);
+      layoutTeacherTree();
+    },
+    /** Re-pick the teacher tree's spot after the viewport changes shape. */
+    relayout() {
+      if (shown !== teacher) layoutTeacherTree();
+    },
     applyLighting(lightingId) {
       const cfg = LIGHTING_PRESETS[lightingId] || LIGHTING_PRESETS.golden;
       uniforms.uSunDir.value.copy(cfg.sunDir);
@@ -1214,7 +1288,7 @@ export function buildDeskSakuraTrees(scene, initialQualityId = 'standard', initi
       if (Math.abs(target - flatten) < 0.002) flatten = target;
       uniforms.uFlatten.value = flatten;
       detail.rotation.y = shown.yaw * (1 - flatten);
-      detailTrayMat.color.lerpColors(restingTrayColor, scanTrayColor, flatten);
+      detailTrayMat.color.lerpColors(startTrayColor, scanTrayColor, flatten);
       if (flatten === 0) clearDetail();
     },
     async renderShareCard(simId) {

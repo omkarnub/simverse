@@ -15,7 +15,7 @@ import { buildChalkboardStage } from './room/ChalkboardStage.js';
 import { LightingRig } from './room/LightingRig.js';
 import { buildClassroomFurniture } from './room/ClassroomFurniture.js';
 import { buildLabStations } from './labs/LabStations.js';
-import { buildDeskSakuraTrees } from './labs/VoxelQR.js';
+import { buildDeskSakuraTrees, APP_QR_ID } from './labs/VoxelQR.js';
 import { Preloader } from './ui/Preloader.js';
 import { initSimVerseAI } from './ui/SimVerseAI.js';
 import { initGuidedMode } from './ui/GuidedMode.js';
@@ -507,6 +507,9 @@ async function bootstrap() {
     ta.remove();
   };
 
+  const qrFileName = (entry) =>
+    entry.sim.id === APP_QR_ID ? 'simverse-app-qr.png' : `simverse-table-${entry.sim.index}-${entry.sim.id}-qr.png`;
+
   const openQRView = (simId) => {
     const entry = deskSakuraTrees.getEntry(simId);
     if (!entry || isSimEmbedOpen || isQuizOpen || cameraController.isAnimating) return;
@@ -561,6 +564,32 @@ async function bootstrap() {
     });
   };
 
+  // Menu "Share app": fly to the teacher's desk from wherever the visitor is,
+  // waiting out any camera move (or another open code) first.
+  let shareAppPending = false;
+  const shareApp = () => {
+    if (shareAppPending || activeQRSimId === APP_QR_ID) return;
+    closeQRView();
+    shareAppPending = true;
+    const openWhenStill = () => {
+      if (cameraController.isAnimating) {
+        window.requestAnimationFrame(openWhenStill);
+        return;
+      }
+      shareAppPending = false;
+      openQRView(APP_QR_ID);
+    };
+    openWhenStill();
+  };
+
+  document.getElementById('menu-share-link')?.addEventListener('click', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setMenuOpen(false);
+    setCreditsOpen(false);
+    shareApp();
+  });
+
   qrCloseBtn?.addEventListener('click', (e) => {
     e.stopPropagation();
     closeQRView();
@@ -577,7 +606,7 @@ async function bootstrap() {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `simverse-table-${entry.sim.index}-${entry.sim.id}-qr.png`;
+      a.download = qrFileName(entry);
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -595,12 +624,15 @@ async function bootstrap() {
     const entry = deskSakuraTrees.getEntry(activeQRSimId);
     if (!entry) return;
     window.clearTimeout(qrShareResetTimer);
-    const shareTitle = `${entry.sim.tableLabel} · ${entry.sim.title} — SimVerse`;
-    const shareText = `Open ${entry.sim.title} (${entry.sim.tableLabel}) in SimVerse`;
+    const isApp = entry.sim.id === APP_QR_ID;
+    const shareTitle = isApp ? 'SimVerse' : `${entry.sim.tableLabel} · ${entry.sim.title} — SimVerse`;
+    const shareText = isApp
+      ? `Explore SimVerse, a ${entry.sim.title.toLowerCase()}`
+      : `Open ${entry.sim.title} (${entry.sim.tableLabel}) in SimVerse`;
 
     try {
       const blob = await deskSakuraTrees.renderShareCard(activeQRSimId);
-      const file = new File([blob], `simverse-table-${entry.sim.index}-${entry.sim.id}-qr.png`, { type: 'image/png' });
+      const file = new File([blob], qrFileName(entry), { type: 'image/png' });
 
       if (navigator.share && navigator.canShare?.({ files: [file] })) {
         await navigator.share({ title: shareTitle, text: shareText, url: entry.url, files: [file] });
@@ -810,6 +842,7 @@ async function bootstrap() {
   const contributorsBoardMesh = chalkboardStage?.userData?.contributorsBoardMesh || null;
   const chalkboardWriter = chalkboardStage?.userData?.chalkboardWriter || null;
   const teacherRegister = chalkboardStage?.userData?.teacherRegister || null;
+  if (teacherRegister) deskSakuraTrees.placeTeacherTree(teacherRegister.group.position.y);
 
   const caption1 = document.getElementById('caption-1');
   const caption2 = document.getElementById('caption-2');
@@ -1263,6 +1296,7 @@ async function bootstrap() {
     window.clearTimeout(resizeTimer);
     resizeTimer = window.setTimeout(() => {
       engine.applySize();
+      deskSakuraTrees.relayout();
       qrFrozen = false; // redraw, then re-fit the flat code
     }, 120);
   });
@@ -1272,6 +1306,7 @@ async function bootstrap() {
       lastResizeW = window.innerWidth;
       lastResizeH = window.innerHeight;
       engine.applySize();
+      deskSakuraTrees.relayout();
       qrFrozen = false;
     }, 120);
   });
